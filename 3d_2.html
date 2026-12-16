@@ -1,0 +1,2817 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ЗАЦЕП 3D: САПСАН & СТАНЦИИ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #93a3b5;
+            color: #f1f5f9;
+            font-family: 'Montserrat', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .btn-arcade {
+            transition: all 0.14s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+        }
+        .btn-arcade:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+    </style>
+<body class="bg-slate-900 text-slate-100">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ ИНТЕРФЕЙСА (HUD) -->
+    <header class="w-full glass-panel border-b border-white/10 px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0">
+        <!-- Логотип -->
+        <div class="flex items-center gap-2.5">
+            <div class="bg-gradient-to-br from-red-600 to-slate-800 border border-white/20 p-2 rounded-xl shadow-md">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-xs sm:text-base font-black tracking-wider uppercase text-white">
+                    ЗАЦЕП: ВОКЗАЛ <span class="text-red-400">3D</span>
+                </h1>
+                <p class="text-[10px] text-slate-300 hidden sm:block">Реалистичный симулятор • Вид от 1-го и 3-го лица</p>
+            </div>
+        </div>
+
+        <!-- Текущая станция и прогресс маршрута -->
+        <div class="hidden lg:flex items-center gap-3 bg-black/35 border border-white/10 px-3.5 py-1.5 rounded-2xl">
+            <div class="text-left">
+                <div class="text-[10px] text-slate-400 uppercase font-bold">Текущий участок</div>
+                <div class="text-xs font-extrabold text-slate-100" id="hud-current-station">Вокзал Центральный</div>
+            </div>
+            <div class="w-28 h-2 bg-slate-700/80 rounded-full overflow-hidden">
+                <div id="hud-route-progress" class="h-full bg-gradient-to-r from-slate-200 to-red-500 transition-all duration-150" style="width: 0%;"></div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] text-slate-400 uppercase font-bold">След. остановка</div>
+                <div class="text-xs font-extrabold text-amber-300" id="hud-next-station">Платформа Сортировочная</div>
+            </div>
+        </div>
+
+        <!-- Счетчики Виворов и Щита -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <!-- В кармане (риск до остановки) -->
+            <div class="bg-black/40 border border-emerald-400/35 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+                <span class="text-[11px] text-slate-300 hidden md:inline">В кармане:</span>
+                <span class="text-emerald-300 font-mono-tech font-extrabold text-xs sm:text-sm" id="hud-run-vivors">+0</span>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200">ВВ</span>
+            </div>
+
+            <!-- Банк Виворов -->
+            <div class="bg-black/45 border border-amber-400/40 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                <div class="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-600 to-amber-300 flex items-center justify-center text-slate-950 font-black text-xs shadow">
+                    V
+                </div>
+                <span class="text-amber-200 font-mono-tech font-extrabold text-sm sm:text-base" id="hud-total-vivors">0</span>
+            </div>
+
+            <!-- Индикатор шлема -->
+            <div id="hud-shield-badge" class="hidden bg-slate-800/90 border border-slate-400/40 px-2.5 py-1.5 rounded-xl items-center gap-1" title="Шлем паркурщика надет">
+                <span class="text-sm">🪖</span>
+                <span class="text-xs font-bold text-slate-200 hidden sm:inline">Шлем</span>
+            </div>
+        </div>
+
+        <!-- Кнопки управления -->
+        <div class="flex items-center gap-2">
+            <button id="btn-multiplayer" class="btn-arcade bg-slate-800/90 hover:bg-slate-700 border border-emerald-400/30 px-2.5 py-2 rounded-xl text-emerald-200 text-xs font-bold flex items-center gap-1.5" title="Мультиплеер: комнаты и другие зацеперы">
+                <span id="mp-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span>МУЛЬТИПЛЕЕР</span>
+                <span id="mp-count-badge" class="hidden font-mono-tech text-[11px] bg-emerald-500/20 px-1.5 py-0.2 rounded text-emerald-300">1</span>
+            </button>
+            <button id="btn-look-back" class="btn-arcade bg-slate-800/90 hover:bg-slate-700 border border-white/15 px-2.5 py-2 rounded-xl text-slate-100 text-xs font-bold flex items-center gap-1" title="Смотреть назад (удерживай R / Q или кнопку)">
+                <span>↩</span>
+                <span class="hidden sm:inline">Назад</span>
+            </button>
+            <button id="btn-camera-angle" class="btn-arcade bg-slate-800/90 hover:bg-slate-700 border border-white/15 px-2.5 py-2 rounded-xl text-slate-100 text-xs font-bold flex items-center gap-1" title="Переключить вид: 1-е / 3-е лицо (клавиша V)">
+                <span>👁</span>
+                <span id="camera-mode-label">3-е лицо</span>
+            </button>
+            <button id="btn-sound" class="btn-arcade bg-slate-800/90 hover:bg-slate-700 border border-white/15 p-2 rounded-xl text-slate-200" title="Звук">
+                <span id="sound-icon">🔊</span>
+            </button>
+            <button id="btn-open-shop" class="btn-arcade bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs sm:text-sm px-3 py-2 rounded-xl flex items-center gap-1.5 shadow-md">
+                <span>🛒</span>
+                <span>МАГАЗИН</span>
+                <span id="shop-badge-dot" class="hidden w-2 h-2 rounded-full bg-white animate-ping"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 3D ИГРОВОЕ ПРОСТРАНСТВО -->
+    <main class="relative flex-1 w-full overflow-hidden bg-[#9ab0c4]" id="canvas-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Всплывающие сообщения (Toasts) -->
+        <div id="toast-container" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-30 w-full max-w-md px-4"></div>
+
+        <!-- Индикатор ближайшей остановки / маршрута (сверху слева) -->
+        <div id="station-banner" class="pointer-events-none absolute top-3 left-3 glass-panel p-2.5 sm:p-3 rounded-2xl shadow-xl w-52 sm:w-64 z-20">
+            <div class="flex items-center justify-between text-[10px] font-bold uppercase text-slate-300 mb-0.5">
+                <span>📍 Остановка впереди</span>
+                <span id="banner-bonus-mult" class="text-amber-300">x1.0 бонус</span>
+            </div>
+            <div class="text-xs sm:text-sm font-black text-white truncate" id="banner-station-name">Вокзал Центральный</div>
+            <div class="flex items-center justify-between mt-1.5 text-[11px]">
+                <span class="text-slate-200 font-mono-tech" id="banner-distance">На перроне</span>
+                <span id="banner-stop-status" class="px-2 py-0.5 rounded-md font-bold text-[10px] bg-emerald-500/25 text-emerald-200">БЕЗОПАСНАЯ ЗОНА</span>
+            </div>
+        </div>
+
+        <!-- HUD Зацепа (появляется, когда игрок на поезде) -->
+        <div id="grip-hud" class="hidden pointer-events-none absolute top-3 right-3 glass-panel border-red-400/40 p-3 rounded-2xl shadow-2xl w-52 sm:w-64 z-20">
+            <div class="flex justify-between items-center mb-1">
+                <span class="text-xs font-black uppercase text-white" id="grip-train-name">САПСАН</span>
+                <span class="text-xs font-mono-tech font-bold text-amber-300" id="grip-rate">+45 ВВ/с</span>
+            </div>
+            <div class="flex justify-between items-center text-[11px] text-slate-200 mb-1.5">
+                <span>Скорость: <strong id="grip-speed" class="text-white font-mono-tech">250 км/ч</strong></span>
+                <span id="grip-train-stop-info" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200">Без остановок</span>
+            </div>
+            <div class="w-full h-2.5 bg-black/50 rounded-full overflow-hidden p-0.5 border border-white/15">
+                <div id="grip-stamina-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <p class="text-[10px] text-slate-200 mt-1.5 text-center font-semibold" id="grip-hint-text">
+                Жди остановку или спрыгни у перрона (<span class="text-amber-300">ПРОБЕЛ</span>)
+            </p>
+        </div>
+
+        <!-- Стартовый экран -->
+        <div id="start-overlay" class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+            <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl text-center">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-slate-200 text-xs font-bold mb-3">
+                    🚄 РЕАЛИСТИЧНЫЙ ЖЕЛЕЗНОДОРОЖНЫЙ ПАРКУР
+                </div>
+                <h2 class="text-2xl sm:text-4xl font-black tracking-tight text-white mb-2">
+                    ЗАЦЕП: <span class="text-red-400">ВОКЗАЛ 3D</span>
+                </h2>
+                <p class="text-slate-300 text-xs sm:text-sm mb-5 leading-relaxed">
+                    Цепляйся за поезда на реальных путях и проезжай перегоны между станциями за <span class="text-amber-300 font-bold">Виворы</span>.
+                    <span class="text-slate-100 font-semibold">Электрички</span> останавливаются на каждой платформе, а скоростной <span class="text-red-300 font-semibold">«Сапсан»</span> тормозит только на крупных узлах!
+                </p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left mb-6 text-xs">
+                    <div class="bg-black/40 p-3 rounded-2xl border border-white/10">
+                        <div class="font-bold text-white mb-1">👁 Камера 1-го и 3-го лица</div>
+                        <div class="text-slate-300"><span class="text-amber-300 font-mono-tech">V / C</span> или кнопка сверху переключает вид из глаз и со стороны. Мышь/палец — обзор.</div>
+                    </div>
+                    <div class="bg-black/40 p-3 rounded-2xl border border-white/10">
+                        <div class="font-bold text-white mb-1">🪝 Зацеп и Высадка</div>
+                        <div class="text-slate-300"><span class="text-amber-300 font-mono-tech">W A S D</span> — движение (вперёд/назад/влево/вправо), <span class="text-amber-300 font-mono-tech">ПРОБЕЛ</span> — зацеп или прыжок.</div>
+                    </div>
+                </div>
+
+                <button id="btn-start-game" class="btn-arcade w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 to-slate-800 hover:from-red-500 hover:to-slate-700 border border-white/20 text-white font-black text-base sm:text-lg tracking-wide shadow-xl">
+                    ВЫЙТИ НА ПЕРРОН 🚄
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ (Для мобильных и быстрого клика) -->
+    <footer class="glass-panel border-t border-white/10 px-3 py-2 sm:px-6 sm:py-2.5 flex items-center justify-between gap-3 z-20 shrink-0">
+        <!-- Крестовина (D-Pad) -->
+        <div class="flex items-center gap-1.5">
+            <button data-dir="left" class="dpad-btn btn-arcade w-11 h-11 rounded-xl bg-slate-800/90 active:bg-slate-600 border border-white/15 flex items-center justify-center text-base font-bold">◀</button>
+            <div class="flex flex-col gap-1">
+                <button data-dir="up" class="dpad-btn btn-arcade w-11 h-9 rounded-xl bg-slate-800/90 active:bg-slate-600 border border-white/15 flex items-center justify-center text-xs font-bold">▲</button>
+                <button data-dir="down" class="dpad-btn btn-arcade w-11 h-9 rounded-xl bg-slate-800/90 active:bg-slate-600 border border-white/15 flex items-center justify-center text-xs font-bold">▼</button>
+            </div>
+            <button data-dir="right" class="dpad-btn btn-arcade w-11 h-11 rounded-xl bg-slate-800/90 active:bg-slate-600 border border-white/15 flex items-center justify-center text-base font-bold">▶</button>
+        </div>
+
+        <!-- Подсказка в центре -->
+        <div class="hidden md:flex flex-col items-center text-center">
+            <span class="text-xs text-slate-200 font-semibold">Доезжай до остановки и спрыгивай на бетонный перрон, чтобы сохранить Виворы!</span>
+            <span class="text-[11px] text-amber-300">W/A/S/D — движение • R/Q — смотреть назад • V — 1-е / 3-е лицо • Пробел — зацеп</span>
+        </div>
+
+        <!-- Главная кнопка действия -->
+        <button id="btn-action" class="btn-arcade px-5 py-3.5 sm:px-8 sm:py-3.5 rounded-2xl bg-slate-800/90 border border-white/15 text-slate-200 font-black text-sm sm:text-base tracking-wider uppercase flex items-center gap-2">
+            <span id="action-btn-icon">🪝</span>
+            <span id="action-btn-text">ЗАЦЕПИТЬСЯ</span>
+        </button>
+    </footer>
+
+    <!-- МОДАЛЬНОЕ ОКНО: МАГАЗИН УЛУЧШЕНИЙ -->
+    <div id="shop-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 z-50">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 bg-slate-800/75 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-xl">
+                        🛒
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-white">МАГАЗИН УЛУЧШЕНИЙ</h3>
+                        <p class="text-xs text-slate-400">Прокачивай снаряжение за Виворы</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-slate-900/90 border border-amber-400/30 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                        <span class="text-xs text-slate-400">Баланс:</span>
+                        <span id="shop-balance" class="font-mono-tech font-extrabold text-sm text-amber-300">0</span>
+                    </div>
+                    <button id="btn-close-shop" class="btn-arcade w-9 h-9 rounded-xl bg-slate-700 hover:bg-slate-600 flex items-center justify-center text-slate-200 font-bold">✕</button>
+                </div>
+            </div>
+            <div id="shop-items-list" class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 overflow-y-auto"></div>
+            <div class="p-3.5 bg-slate-800/50 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                <span>Прогресс сохраняется автоматически</span>
+                <button id="btn-reset-save" class="text-rose-400 hover:text-rose-300 font-bold underline">Сбросить прогресс</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: МУЛЬТИПЛЕЕР И СОЗДАНИЕ ЛОББИ -->
+    <div id="mp-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 z-50">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 bg-slate-800/75 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">🌐</span>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-white">МУЛЬТИПЛЕЕР И ЛОББИ</h3>
+                        <p class="text-xs text-slate-400">Создайте комнату или зайдите по коду с друзьями</p>
+                    </div>
+                </div>
+                <button id="btn-close-mp" class="btn-arcade w-9 h-9 rounded-xl bg-slate-700 hover:bg-slate-600 flex items-center justify-center text-slate-200 font-bold">✕</button>
+            </div>
+            <div class="p-4 sm:p-5 space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Ваш позывной</label>
+                    <input id="mp-nickname-input" type="text" maxlength="16" placeholder="Игрок"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Название лобби</label>
+                    <input id="mp-lobby-title-input" type="text" maxlength="24" placeholder="Например, Ночной Сапсан"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 mb-1.5">Код комнаты (одинаковый у всех друзей)</label>
+                    <div class="flex gap-2">
+                        <input id="mp-room-input" type="text" maxlength="16" placeholder="VOKZAL-1"
+                            class="flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm font-mono-tech font-bold text-amber-300 uppercase outline-none">
+                        <button id="btn-mp-random-room" class="btn-arcade px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200">
+                            🎲 Код
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 bg-slate-950/60 border border-slate-800 rounded-xl px-3.5 py-2.5">
+                    <div>
+                        <div class="text-xs font-bold text-slate-200">Создать новое лобби</div>
+                        <div class="text-[11px] text-slate-400">Сгенерирует свежий код и откроет комнату для друзей</div>
+                    </div>
+                    <button id="btn-mp-create-lobby" class="btn-arcade px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shrink-0">
+                        ➕ СОЗДАТЬ ЛОББИ
+                    </button>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5">
+                    <div class="flex items-center justify-between text-xs mb-2">
+                        <span class="font-bold text-slate-300" id="mp-lobby-header">Игроки в комнате:</span>
+                        <span id="mp-conn-status" class="font-bold text-emerald-400">Онлайн</span>
+                    </div>
+                    <div id="mp-players-list" class="space-y-1.5 max-h-36 overflow-y-auto text-xs text-slate-300"></div>
+                </div>
+
+                <div class="flex gap-2.5 pt-1">
+                    <button id="btn-mp-toggle" class="btn-arcade flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm">
+                        ПОДКЛЮЧИТЬСЯ К КОМНАТЕ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'zacep-3d-vokzal';
+        let mpDb = null;
+        let mpAuth = null;
+        let mpUserId = 'local-' + Math.random().toString(36).slice(2, 9);
+        let mpActive = false;
+        let mpRoomId = 'VOKZAL-1';
+        let mpLobbyTitle = 'Лобби Вокзал';
+        let mpNickname = 'Игрок_' + Math.floor(100 + Math.random() * 899);
+        let mpUnsubscribe = null;
+        let mpSendTimer = 0;
+
+        // 3D-модели других игроков в комнате
+        const remotePlayers = new Map();
+
+        function createRemotePlayerMesh(nick) {
+            const g = new THREE.Group();
+            const suitMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7 });
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.84, 0.42), suitMat);
+            torso.position.y = 1.15;
+            torso.castShadow = true;
+            g.add(torso);
+
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+            [-0.19, 0.19].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.75, 0.29), legMat);
+                leg.position.set(lx, 0.38, 0);
+                g.add(leg);
+            });
+
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.44, 0.44, 0.44),
+                new THREE.MeshStandardMaterial({ color: 0xe7bc98, roughness: 0.65 })
+            );
+            head.position.y = 1.81;
+            g.add(head);
+
+            // Табличка с именем над игроком
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.fillRect(0, 8, 256, 48);
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(2, 10, 252, 44);
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 24px Montserrat, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(nick.slice(0, 16), 128, 40);
+
+            const labelTex = new THREE.CanvasTexture(c);
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex, transparent: true }));
+            sprite.position.set(0, 2.48, 0);
+            sprite.scale.set(2.2, 0.55, 1);
+            g.add(sprite);
+
+            return g;
+        }
+
+        function clearRemotePlayers() {
+            for (const [, entry] of remotePlayers.entries()) {
+                scene.remove(entry.mesh);
+            }
+            remotePlayers.clear();
+            renderMultiplayerPlayersList([]);
+        }
+
+        function renderMultiplayerPlayersList(list) {
+            const containerEl = document.getElementById('mp-players-list');
+            const badgeEl = document.getElementById('mp-count-badge');
+            const dotEl = document.getElementById('mp-status-dot');
+            const statusEl = document.getElementById('mp-conn-status');
+
+            if (!mpActive) {
+                dotEl.className = 'w-2 h-2 rounded-full bg-slate-400';
+                badgeEl.classList.add('hidden');
+                statusEl.textContent = 'Отключено';
+                statusEl.className = 'font-bold text-slate-400';
+                containerEl.innerHTML = '<div class="text-slate-500">Нажмите «Подключиться к комнате», чтобы видеть других игроков.</div>';
+                return;
+            }
+
+            dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+            const totalCount = list.length + 1;
+            badgeEl.textContent = String(totalCount);
+            badgeEl.classList.remove('hidden');
+            statusEl.textContent = `В сети (${totalCount})`;
+            statusEl.className = 'font-bold text-emerald-400';
+
+            const lobbyHdr = document.getElementById('mp-lobby-header');
+            if (lobbyHdr) {
+                lobbyHdr.textContent = `Лобби «${mpLobbyTitle}» (${mpRoomId}):`;
+            }
+
+            let html = `<div class="flex items-center justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-emerald-500/30">
+                <span class="font-bold text-emerald-300">● ${mpNickname} (Вы)</span>
+                <span class="font-mono-tech text-[11px] text-slate-400">${Math.round(player.z)} м</span>
+            </div>`;
+
+            list.forEach(p => {
+                html += `<div class="flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                    <span class="font-semibold text-slate-200">● ${p.nick || 'Игрок'} ${p.hooked ? '🪝' : ''}</span>
+                    <span class="font-mono-tech text-[11px] text-amber-300">${Math.round(p.z || 0)} м</span>
+                </div>`;
+            });
+            containerEl.innerHTML = html;
+        }
+
+        async function initMultiplayerBackend() {
+            if (mpDb) return true;
+            try {
+                if (typeof __firebase_config === 'undefined') return false;
+                const cfg = JSON.parse(__firebase_config);
+                const app = initializeApp(cfg);
+                mpAuth = getAuth(app);
+                mpDb = getFirestore(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(mpAuth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(mpAuth);
+                }
+                mpUserId = mpAuth.currentUser?.uid || mpUserId;
+                return true;
+            } catch (err) {
+                console.warn('Мультиплеер: ошибка инициализации сети:', err);
+                return false;
+            }
+        }
+
+        async function connectMultiplayerRoom() {
+            const nickInput = document.getElementById('mp-nickname-input').value.trim();
+            const titleInput = document.getElementById('mp-lobby-title-input').value.trim();
+            const roomInput = document.getElementById('mp-room-input').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+            if (nickInput) mpNickname = nickInput;
+            mpLobbyTitle = titleInput || `Лобби ${roomInput || 'VOKZAL-1'}`;
+            mpRoomId = roomInput || 'VOKZAL-1';
+            document.getElementById('mp-room-input').value = mpRoomId;
+            document.getElementById('mp-lobby-title-input').value = mpLobbyTitle;
+
+            const ready = await initMultiplayerBackend();
+            if (!ready || !mpDb) {
+                showToast('⚠️ Сетевой сервер недоступен в этом окружении', 'warn');
+                return;
+            }
+
+            disconnectMultiplayerRoom(false);
+            mpActive = true;
+
+            const roomPlayersCol = collection(mpDb, 'artifacts', appId, 'public', 'data', `mp_room_${mpRoomId}`);
+            mpUnsubscribe = onSnapshot(roomPlayersCol, snap => {
+                const now = Date.now();
+                const activeList = [];
+                const seenIds = new Set();
+
+                snap.forEach(docSnap => {
+                    const pid = docSnap.id;
+                    if (pid === mpUserId) return;
+                    const data = docSnap.data();
+                    if (!data || (now - (data.ts || 0)) > 12000) return;
+
+                    if (data.lobbyTitle) {
+                        mpLobbyTitle = String(data.lobbyTitle);
+                    }
+
+                    seenIds.add(pid);
+                    activeList.push(data);
+
+                    let entry = remotePlayers.get(pid);
+                    if (!entry) {
+                        const mesh = createRemotePlayerMesh(data.nick || 'Игрок');
+                        scene.add(mesh);
+                        entry = { mesh, targetX: data.x || 0, targetY: data.y || 0.92, targetZ: data.z || 0, yaw: data.yaw || 0 };
+                        remotePlayers.set(pid, entry);
+                    }
+                    entry.targetX = Number(data.x) || 0;
+                    entry.targetY = Number(data.y) || 0.92;
+                    entry.targetZ = Number(data.z) || 0;
+                    entry.yaw = Number(data.yaw) || 0;
+                });
+
+                for (const [pid, entry] of remotePlayers.entries()) {
+                    if (!seenIds.has(pid)) {
+                        scene.remove(entry.mesh);
+                        remotePlayers.delete(pid);
+                    }
+                }
+
+                renderMultiplayerPlayersList(activeList);
+            }, err => {
+                console.warn('Ошибка подписки комнаты:', err);
+            });
+
+            await pushPlayerPresence();
+            showToast(`🌐 Подключено к лобби «${mpLobbyTitle}» (${mpRoomId})`, 'success');
+        }
+
+        async function pushPlayerPresence() {
+            if (!mpActive || !mpDb || !mpAuth?.currentUser) return;
+            try {
+                const myDoc = doc(mpDb, 'artifacts', appId, 'public', 'data', `mp_room_${mpRoomId}`, mpUserId);
+                await setDoc(myDoc, {
+                    nick: mpNickname,
+                    lobbyTitle: mpLobbyTitle,
+                    x: Number(player.x.toFixed(2)),
+                    y: Number(player.y.toFixed(2)),
+                    z: Number(player.z.toFixed(2)),
+                    yaw: Number(playerMesh.rotation.y.toFixed(2)),
+                    hooked: Boolean(player.attachedTrain),
+                    ts: Date.now()
+                });
+            } catch (e) {}
+        }
+
+        async function disconnectMultiplayerRoom(notify = true) {
+            mpActive = false;
+            if (mpUnsubscribe) {
+                mpUnsubscribe();
+                mpUnsubscribe = null;
+            }
+            if (mpDb && mpAuth?.currentUser) {
+                try {
+                    await deleteDoc(doc(mpDb, 'artifacts', appId, 'public', 'data', `mp_room_${mpRoomId}`, mpUserId));
+                } catch (e) {}
+            }
+            clearRemotePlayers();
+            if (notify) showToast('Вы вышли из мультиплеерной комнаты', 'info');
+        }
+
+        window.updateMultiplayerFrame = function (dt) {
+            // Плавное перемещение других игроков в 3D-пространстве
+            for (const [, entry] of remotePlayers.entries()) {
+                entry.mesh.position.x += (entry.targetX - entry.mesh.position.x) * Math.min(1, dt * 12);
+                entry.mesh.position.y += (entry.targetY - entry.mesh.position.y) * Math.min(1, dt * 12);
+                entry.mesh.position.z += (entry.targetZ - entry.mesh.position.z) * Math.min(1, dt * 12);
+                entry.mesh.rotation.y = entry.yaw;
+            }
+
+            if (mpActive) {
+                mpSendTimer += dt;
+                if (mpSendTimer >= 0.14) {
+                    mpSendTimer = 0;
+                    pushPlayerPresence();
+                }
+            }
+        };
+
+        document.getElementById('btn-multiplayer').addEventListener('click', () => {
+            document.getElementById('mp-nickname-input').value = mpNickname;
+            document.getElementById('mp-lobby-title-input').value = mpLobbyTitle;
+            document.getElementById('mp-room-input').value = mpRoomId;
+            renderMultiplayerPlayersList(Array.from(remotePlayers.values()).map(v => ({ nick: 'Игрок', z: v.targetZ })));
+            document.getElementById('mp-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-close-mp').addEventListener('click', () => {
+            document.getElementById('mp-modal').classList.add('hidden');
+        });
+
+        document.getElementById('btn-mp-random-room').addEventListener('click', () => {
+            const code = 'LOBBY-' + Math.floor(100 + Math.random() * 899);
+            document.getElementById('mp-room-input').value = code;
+        });
+
+        document.getElementById('btn-mp-create-lobby').addEventListener('click', async () => {
+            const code = 'LOBBY-' + Math.floor(100 + Math.random() * 899);
+            const titleEl = document.getElementById('mp-lobby-title-input');
+            const roomEl = document.getElementById('mp-room-input');
+            if (!titleEl.value.trim()) {
+                titleEl.value = `Лобби ${mpNickname}`;
+            }
+            roomEl.value = code;
+
+            const btn = document.getElementById('btn-mp-toggle');
+            btn.textContent = 'СОЗДАНИЕ ЛОББИ...';
+            await connectMultiplayerRoom();
+            btn.textContent = mpActive ? 'ОТКЛЮЧИТЬСЯ' : 'ПОДКЛЮЧИТЬСЯ К КОМНАТЕ';
+        });
+
+        document.getElementById('btn-mp-toggle').addEventListener('click', async () => {
+            const btn = document.getElementById('btn-mp-toggle');
+            if (mpActive) {
+                await disconnectMultiplayerRoom(true);
+                btn.textContent = 'ПОДКЛЮЧИТЬСЯ К КОМНАТЕ';
+            } else {
+                btn.textContent = 'ПОДКЛЮЧЕНИЕ...';
+                await connectMultiplayerRoom();
+                btn.textContent = mpActive ? 'ОТКЛЮЧИТЬСЯ' : 'ПОДКЛЮЧИТЬСЯ К КОМНАТЕ';
+            }
+        });
+    </script>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. ЗВУКОВОЙ ДВИЖОК (Web Audio API: стук колес, гудок Сапсана, свисток, звон)
+         * ============================================================================
+         */
+        class SoundFX {
+            constructor() {
+                this.enabled = true;
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+                }
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+            playHook() {
+                this.playTone(260, 'sawtooth', 0.15, 0.15, 620);
+                setTimeout(() => this.playTone(760, 'triangle', 0.12, 0.14), 65);
+            }
+            playUnhook() {
+                this.playTone(520, 'sine', 0.18, 0.14, 210);
+            }
+            playCoin() {
+                this.playTone(1046, 'sine', 0.08, 0.07, 1396);
+            }
+            playStationBonus() {
+                this.playTone(523.25, 'triangle', 0.11, 0.15);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.11, 0.15), 75);
+                setTimeout(() => this.playTone(783.99, 'triangle', 0.11, 0.15), 150);
+                setTimeout(() => this.playTone(1046.5, 'triangle', 0.24, 0.18), 225);
+            }
+            playSapsanHorn() {
+                this.playTone(370, 'sawtooth', 0.45, 0.09, 360);
+                this.playTone(466, 'sawtooth', 0.45, 0.08, 455);
+            }
+            playWhistle() {
+                this.playTone(2600, 'sine', 0.14, 0.1);
+                setTimeout(() => this.playTone(2850, 'sine', 0.2, 0.11), 160);
+            }
+            playCrash() {
+                this.playTone(140, 'sawtooth', 0.35, 0.22, 42);
+            }
+            playUpgrade() {
+                this.playTone(440, 'sine', 0.1, 0.14);
+                setTimeout(() => this.playTone(587, 'sine', 0.1, 0.14), 70);
+                setTimeout(() => this.playTone(880, 'sine', 0.22, 0.17), 140);
+            }
+        }
+        const sfx = new SoundFX();
+
+        /**
+         * ============================================================================
+         * 2. КОНФИГУРАЦИЯ СТАНЦИЙ, ПОЕЗДОВ И МАГАЗИНА
+         * ============================================================================
+         */
+        const STORAGE_KEY = 'zacep_3d_stations_v1';
+
+        const UPGRADES_CONFIG = [
+            {
+                id: 'gloves',
+                name: 'Перчатки сцепления',
+                icon: '🧤',
+                desc: 'Увеличивают хватку за металлический поручень и смягчают приземление при прыжке на скорости.',
+                baseCost: 50,
+                costMult: 1.65,
+                maxLevel: 8
+            },
+            {
+                id: 'sneakers',
+                name: 'Кроссовки спринтера',
+                icon: '👟',
+                desc: 'Ускоряют бег по перронам и быстрый переход через железнодорожные пути.',
+                baseCost: 60,
+                costMult: 1.65,
+                maxLevel: 8
+            },
+            {
+                id: 'magnet',
+                name: 'Магнит Виворов',
+                icon: '🧲',
+                desc: 'Увеличивает начисление Виворов в секунду и бонус за проезд перегона между станциями.',
+                baseCost: 85,
+                costMult: 1.8,
+                maxLevel: 10
+            },
+            {
+                id: 'helmet',
+                name: 'Шлем паркурщика',
+                icon: '🪖',
+                desc: 'Одноразовая защита: спасает при жестком падении или поимке железнодорожной охраной.',
+                baseCost: 120,
+                costMult: 1.5,
+                maxLevel: 1,
+                isConsumableShield: true
+            }
+        ];
+
+        // Станции вдоль бесконечного железнодорожного маршрута (координата Z вперед)
+        const STATION_TEMPLATES = [
+            { name: 'Вокзал Центральный', bonusMult: 1.0, isMajorHub: true, color: '#1d4ed8' },
+            { name: 'Платформа Сортировочная', bonusMult: 1.25, isMajorHub: false, color: '#475569' },
+            { name: 'Станция Скоростная', bonusMult: 1.5, isMajorHub: true, color: '#b91c1c' },
+            { name: 'Терминал Северный', bonusMult: 1.8, isMajorHub: false, color: '#334155' },
+            { name: 'Хаб Мегаполис', bonusMult: 2.2, isMajorHub: true, color: '#991b1b' }
+        ];
+
+        const STATION_INTERVAL = 340; // Расстояние в 3D-метрах между станциями
+        const PLATFORM_LENGTH = 88;   // Длина перрона каждой остановки
+
+        // Конфигурация 3 типов поездов в реалистичной окраске РЖД
+        const TRAIN_CONFIGS = [
+            {
+                type: 'elektrichka',
+                name: 'Электричка ЭП2Д',
+                cruiseSpeed: 36,     // ~130 км/ч
+                displayKmh: 130,
+                vivorRate: 18,
+                gripDrain: 7.5,
+                stopsAtAllStations: true,  // Останавливается на КАЖДОЙ остановке!
+                stopsAtMajorHubs: true,
+                length: 46,
+                bodyHex: 0xd8dee4,   // Светло-серый алюминий/сталь
+                stripeHex: 0xc81e1e, // Корпоративный красный РЖД
+                accentHex: 0x4b5563  // Темно-серый графит
+            },
+            {
+                type: 'freight',
+                name: 'Товарный состав',
+                cruiseSpeed: 28,     // ~100 км/ч
+                displayKmh: 100,
+                vivorRate: 12,
+                gripDrain: 5.0,
+                stopsAtAllStations: false, // Идет транзитом без остановок
+                stopsAtMajorHubs: false,
+                length: 58,
+                bodyHex: 0x6b4432,   // Ржаво-коричневый металл грузовых вагонов
+                stripeHex: 0xb45309, // Охра / желто-оранжевая маркировка
+                accentHex: 0x2f4836  // Темно-зеленый локомотив ВЛ/2ТЭ
+            },
+            {
+                type: 'sapsan',
+                name: 'Скоростной САПСАН',
+                cruiseSpeed: 68,     // ~250 км/ч
+                displayKmh: 250,
+                vivorRate: 45,
+                gripDrain: 13.5,
+                stopsAtAllStations: false, // Пролетает малые остановки, тормозит только на крупных хабах!
+                stopsAtMajorHubs: true,
+                length: 52,
+                bodyHex: 0xf1f5f9,   // Жемчужно-белый кузов Velaro RUS
+                stripeHex: 0xdc2626, // Красная скоростная полоса
+                accentHex: 0x334155  // Темно-серая подоконная полоса
+            }
+        ];
+
+        // Координаты X путей и перронов в 3D-мире:
+        const TRACK_X = [-4.5, 0.0, 4.5];
+        const PLATFORM_LEFT_X = -10.5;
+        const PLATFORM_RIGHT_X = 10.5;
+        const PLATFORM_HALF_W = 3.6;
+
+        let gameState = {
+            vivors: 0,
+            upgrades: {
+                gloves: 0,
+                sneakers: 0,
+                magnet: 0,
+                helmet: 0
+            }
+        };
+
+        function loadProgress() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (typeof parsed.vivors === 'number') gameState.vivors = Math.floor(parsed.vivors);
+                    if (parsed.upgrades) gameState.upgrades = { ...gameState.upgrades, ...parsed.upgrades };
+                }
+            } catch (e) {
+                console.warn('Ошибка чтения сохранения:', e);
+            }
+        }
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+            } catch (e) {}
+            updateHUD();
+        }
+
+        function getUpgradeCost(cfg) {
+            const lvl = gameState.upgrades[cfg.id] || 0;
+            if (cfg.isConsumableShield) return cfg.baseCost;
+            return Math.floor(cfg.baseCost * Math.pow(cfg.costMult, lvl));
+        }
+
+        /**
+         * ============================================================================
+         * 3. ИНИЦИАЛИЗАЦИЯ 3D-СЦЕНЫ THREE.JS (ЕСТЕСТВЕННЫЙ ДНЕВНОЙ СВЕТ И ТЕКСТУРЫ)
+         * ============================================================================
+         */
+        const container = document.getElementById('canvas-container');
+        const canvas = document.getElementById('gameCanvas');
+
+        const scene = new THREE.Scene();
+        // Естественное светло-голубое/серо-голубое дневное небо и атмосферная дымка
+        scene.background = new THREE.Color(0xa6bdd1);
+        scene.fog = new THREE.FogExp2(0xb4c6d6, 0.0048);
+
+        const camera = new THREE.PerspectiveCamera(62, container.clientWidth / container.clientHeight, 0.12, 380);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+
+        // Реалистичное дневное небесное освещение (небо + отражение от земли)
+        const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x646059, 0.95);
+        scene.add(hemiLight);
+
+        // Теплое естественное солнце с мягкими тенями
+        const dirLight = new THREE.DirectionalLight(0xfff7e6, 1.35);
+        dirLight.position.set(45, 80, -35);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        scene.add(dirLight);
+
+        // Процедурные реалистичные текстуры (щебень, бетонная плитка перрона, трава/земля)
+        function createGravelTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const g = c.getContext('2d');
+            g.fillStyle = '#57534e';
+            g.fillRect(0, 0, 256, 256);
+            const shades = ['#44403c', '#78716c', '#292524', '#8c857e', '#65605a'];
+            for (let i = 0; i < 3200; i++) {
+                g.fillStyle = shades[i % shades.length];
+                g.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 2 + Math.random() * 3);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(8, 260);
+            return tex;
+        }
+
+        function createConcretePlatformTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const g = c.getContext('2d');
+            g.fillStyle = '#9ca3af';
+            g.fillRect(0, 0, 256, 256);
+            // Зернистость бетона и следы износа
+            for (let i = 0; i < 2200; i++) {
+                g.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(30,41,59,0.08)';
+                g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+            // Швы тротуарной бетонной плитки
+            g.strokeStyle = 'rgba(55, 65, 81, 0.35)';
+            g.lineWidth = 2;
+            for (let x = 0; x <= 256; x += 64) {
+                g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+            }
+            for (let y = 0; y <= 256; y += 64) {
+                g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(3, 36);
+            return tex;
+        }
+
+        function createGroundEarthTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const g = c.getContext('2d');
+            g.fillStyle = '#55614b';
+            g.fillRect(0, 0, 256, 256);
+            const shades = ['#4b5742', '#626e55', '#5d574c', '#434d3a'];
+            for (let i = 0; i < 2500; i++) {
+                g.fillStyle = shades[i % shades.length];
+                g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(60, 220);
+            return tex;
+        }
+
+        const gravelTexture = createGravelTexture();
+        const concreteTexture = createConcretePlatformTexture();
+        const groundTexture = createGroundEarthTexture();
+
+        /**
+         * ============================================================================
+         * 4. ПРОЦЕДУРНЫЕ 3D-МОДЕЛИ (ПЕРСОНАЖ, РУКИ ОТ 1-ГО ЛИЦА, ПОЕЗДА, СТАНЦИИ)
+         * ============================================================================
+         */
+        // Реалистичная станционная вывеска (бело-синяя / РЖД табличка)
+        function createStationSignTexture(stationName, mult, isMajor) {
+            const c = document.createElement('canvas');
+            c.width = 512;
+            c.height = 128;
+            const g = c.getContext('2d');
+
+            g.fillStyle = isMajor ? '#1e3a8a' : '#f8fafc';
+            g.fillRect(0, 0, 512, 128);
+
+            g.strokeStyle = isMajor ? '#ffffff' : '#1e3a8a';
+            g.lineWidth = 8;
+            g.strokeRect(4, 4, 504, 120);
+
+            g.fillStyle = isMajor ? '#ffffff' : '#0f172a';
+            g.font = '900 30px Montserrat, sans-serif';
+            g.textAlign = 'center';
+            g.fillText(stationName.toUpperCase(), 256, 56);
+
+            g.fillStyle = isMajor ? '#fde68a' : '#b91c1c';
+            g.font = '800 21px JetBrains Mono, monospace';
+            g.fillText(
+                `${isMajor ? 'ВОКЗАЛЬНЫЙ УЗЕЛ' : 'ОСТАНОВОЧНЫЙ ПУНКТ'} • x${mult.toFixed(2)}`,
+                256,
+                96
+            );
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        // Построение 3D-модели персонажа (реалистичная уличная одежда: темное худи, джинсы, кроссовки)
+        function createPlayerMesh() {
+            const group = new THREE.Group();
+
+            // Джинсы
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x263242, roughness: 0.85 });
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.75, 0.29), legMat);
+            leftLeg.position.set(-0.19, 0.38, 0);
+            leftLeg.castShadow = true;
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.75, 0.29), legMat);
+            rightLeg.position.set(0.19, 0.38, 0);
+            rightLeg.castShadow = true;
+            group.add(rightLeg);
+
+            // Реалистичные кроссовки (черно-белые с серой подошвой)
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
+            const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.16, 0.42), shoeMat);
+            lShoe.position.set(-0.19, 0.08, 0.05);
+            group.add(lShoe);
+            const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.16, 0.42), shoeMat);
+            rShoe.position.set(0.19, 0.08, 0.05);
+            group.add(rShoe);
+
+            // Темно-графитовое худи / ветровка
+            const torsoMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.78 });
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.84, 0.42), torsoMat);
+            torso.position.set(0, 1.15, 0);
+            torso.castShadow = true;
+            group.add(torso);
+
+            // Городской рюкзак за спиной
+            const packMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.8 });
+            const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.64, 0.26), packMat);
+            backpack.position.set(0, 1.18, -0.31);
+            backpack.castShadow = true;
+            group.add(backpack);
+
+            // Голова и темные волосы
+            const headMat = new THREE.MeshStandardMaterial({ color: 0xe7bc98, roughness: 0.65 });
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), headMat);
+            head.position.set(0, 1.81, 0);
+            head.castShadow = true;
+            group.add(head);
+
+            const hairMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9 });
+            const hair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.46), hairMat);
+            hair.position.set(0, 1.98, -0.02);
+            group.add(hair);
+
+            // Защитный шлем (матовый серо-синий)
+            const helmetMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                metalness: 0.25,
+                roughness: 0.35
+            });
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12), helmetMat);
+            helmet.position.set(0, 1.87, 0);
+            helmet.visible = false;
+            group.add(helmet);
+
+            // Руки в рукавах худи
+            const armMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.78 });
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.72, 0.23), armMat);
+            leftArm.position.set(-0.49, 1.15, 0);
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.72, 0.23), armMat);
+            rightArm.position.set(0.49, 1.15, 0);
+            group.add(rightArm);
+
+            group.userData = { leftLeg, rightLeg, leftArm, rightArm, helmet };
+            return group;
+        }
+
+        // Вид от 1-го лица: модель рук и перчаток, прикрепленная к камере!
+        function createFirstPersonHands() {
+            const fpGroup = new THREE.Group();
+            const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.8 });
+            const gloveMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5, metalness: 0.15 });
+            const gripTrimMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 });
+
+            [-0.26, 0.26].forEach((hx, idx) => {
+                const handPivot = new THREE.Group();
+                handPivot.position.set(hx, -0.32, -0.48);
+
+                // Предплечье (рукав худи)
+                const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.36), sleeveMat);
+                forearm.position.set(0, -0.06, 0.14);
+                forearm.rotation.x = 0.35;
+                handPivot.add(forearm);
+
+                // Перчатка сцепления
+                const glove = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.15), gloveMat);
+                glove.position.set(0, 0.02, -0.05);
+                handPivot.add(glove);
+
+                // Красная вставка на перчатке
+                const trim = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.03, 0.08), gripTrimMat);
+                trim.position.set(0, 0.06, -0.04);
+                handPivot.add(trim);
+
+                fpGroup.add(handPivot);
+                if (idx === 0) fpGroup.userData.leftHand = handPivot;
+                else fpGroup.userData.rightHand = handPivot;
+            });
+
+            fpGroup.visible = false;
+            camera.add(fpGroup);
+            scene.add(camera);
+            return fpGroup;
+        }
+        const fpHandsMesh = createFirstPersonHands();
+
+        // Реалистичный охранник РЖД / транспортной безопасности
+        function createGuardMesh() {
+            const group = new THREE.Group();
+            const uniformMat = new THREE.MeshStandardMaterial({ color: 0x172033, roughness: 0.75 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.48, 0.46), uniformMat);
+            body.position.y = 0.74;
+            body.castShadow = true;
+            group.add(body);
+
+            // Светоотражающая полоса на форме охранника
+            const vestStripe = new THREE.Mesh(
+                new THREE.BoxGeometry(0.8, 0.1, 0.48),
+                new THREE.MeshStandardMaterial({ color: 0xd9f99d, roughness: 0.3 })
+            );
+            vestStripe.position.y = 1.05;
+            group.add(vestStripe);
+
+            const head = new THREE.Mesh(
+                new THREE.BoxGeometry(0.44, 0.44, 0.44),
+                new THREE.MeshStandardMaterial({ color: 0xe7bc98, roughness: 0.65 })
+            );
+            head.position.y = 1.73;
+            group.add(head);
+
+            // Форменная фуражка
+            const cap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.31, 0.25, 0.17, 12),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
+            );
+            cap.position.y = 2.0;
+            group.add(cap);
+
+            // Зона внимания охранника на плитке перрона (приглушенный красный круг)
+            const coneGeo = new THREE.RingGeometry(0.35, 2.2, 24);
+            const coneMat = new THREE.MeshBasicMaterial({
+                color: 0x991b1b,
+                transparent: true,
+                opacity: 0.24,
+                side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(coneGeo, coneMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.03;
+            group.add(ring);
+
+            return group;
+        }
+
+        // Построение реалистичного 3D-поезда (Сапсан / Электричка ЭП2Д / Товарный состав)
+        function createTrainMesh(cfg) {
+            const group = new THREE.Group();
+            const len = cfg.length;
+            const w = 2.86;
+            const h = 3.22;
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: cfg.bodyHex, roughness: 0.34, metalness: 0.36 });
+            const stripeMat = new THREE.MeshStandardMaterial({ color: cfg.stripeHex, roughness: 0.38, metalness: 0.18 });
+            const accentMat = new THREE.MeshStandardMaterial({ color: cfg.accentHex, roughness: 0.45, metalness: 0.28 });
+            const windowGlassMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                metalness: 0.88,
+                roughness: 0.1
+            });
+            const underframeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.85, metalness: 0.45 });
+            const wheelSteelMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.3, metalness: 0.85 });
+            const bellowsMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.9 });
+
+            // Продольная рама и колесные тележки с парами колес вдоль состава
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.42, len - 2.4), underframeMat);
+            chassis.position.set(0, 0.44, 0);
+            group.add(chassis);
+
+            const bogieZPositions = [];
+            for (let bz = -len / 2 + 5.5; bz <= len / 2 - 5.5; bz += 11.5) {
+                bogieZPositions.push(bz);
+            }
+            if (bogieZPositions.length === 0) bogieZPositions.push(0);
+
+            bogieZPositions.forEach(bz => {
+                const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.32, 3.1), underframeMat);
+                bogieFrame.position.set(0, 0.36, bz);
+                group.add(bogieFrame);
+
+                [-1.05, 1.05].forEach(wz => {
+                    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.16, 14);
+                    wheelGeo.rotateZ(Math.PI / 2);
+                    [-1.24, 1.24].forEach(wx => {
+                        const wheel = new THREE.Mesh(wheelGeo, wheelSteelMat);
+                        wheel.position.set(wx, 0.42, bz + wz);
+                        group.add(wheel);
+                    });
+                });
+            });
+
+            if (cfg.type === 'sapsan') {
+                // Многосекционный скоростной Сапсан (Velaro RUS) с межвагонными переходами
+                const noseLen = 7.6;
+                const mainStartZ = -len / 2 + 0.6;
+                const mainEndZ = len / 2 - noseLen;
+                const mainLen = mainEndZ - mainStartZ;
+                const mainCenterZ = (mainStartZ + mainEndZ) / 2;
+
+                const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, mainLen), bodyMat);
+                body.position.set(0, h / 2 + 0.46, mainCenterZ);
+                body.castShadow = true;
+                body.receiveShadow = true;
+                group.add(body);
+
+                // Скошенный капот и обтекаемый нос (ступенчатая геометрия без «коробки»)
+                const midNose = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, h * 0.88, 3.6), bodyMat);
+                midNose.position.set(0, h * 0.44 + 0.46, mainEndZ + 1.75);
+                midNose.castShadow = true;
+                group.add(midNose);
+
+                const frontNoseGeo = new THREE.CylinderGeometry(0.65, w * 0.68, 4.4, 4);
+                frontNoseGeo.rotateY(Math.PI / 4);
+                frontNoseGeo.rotateX(Math.PI / 2);
+                const frontNose = new THREE.Mesh(frontNoseGeo, bodyMat);
+                frontNose.scale.set(1.0, 0.78, 1.0);
+                frontNose.position.set(0, h * 0.34 + 0.46, mainEndZ + 5.4);
+                frontNose.castShadow = true;
+                group.add(frontNose);
+
+                // Межвагонные уплотнения (гармошки) и секционные разделители
+                const segCount = 3;
+                const segLen = mainLen / segCount;
+                for (let s = 1; s < segCount; s++) {
+                    const gz = mainStartZ + s * segLen;
+                    const bellows = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, h * 0.92, 0.75), bellowsMat);
+                    bellows.position.set(0, h / 2 + 0.46, gz);
+                    group.add(bellows);
+                }
+
+                // Ленточное остекление пассажирских окон вдоль всего состава
+                const windowBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.74, mainLen - 1.6), windowGlassMat);
+                windowBand.position.set(0, 2.15, mainCenterZ);
+                group.add(windowBand);
+
+                // Лобовое панорамное стекло кабины машиниста
+                const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.72, 1.2), windowGlassMat);
+                cabGlass.position.set(0, 2.02, mainEndZ + 2.4);
+                cabGlass.rotation.x = 0.28;
+                group.add(cabGlass);
+
+                // Фирменные красная и графитовая ливреи вдоль боковин
+                const redStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.07, 0.28, mainLen + 2.2), stripeMat);
+                redStripe.position.set(0, 1.18, mainCenterZ + 1.1);
+                group.add(redStripe);
+
+                const greyStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.22, mainLen + 2.2), accentMat);
+                greyStripe.position.set(0, 0.9, mainCenterZ + 1.1);
+                group.add(greyStripe);
+
+                // Кондиционеры и токоприемники (пантографы) на крыше
+                const roofBoxMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 });
+                [-14, -2, 10].forEach(rz => {
+                    if (rz > mainStartZ + 1 && rz < mainEndZ - 1) {
+                        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.28, 2.8), roofBoxMat);
+                        acUnit.position.set(0, h + 0.58, rz);
+                        group.add(acUnit);
+                    }
+                });
+
+                const pantoMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.7, roughness: 0.3 });
+                [-11, 9].forEach(pz => {
+                    if (pz > mainStartZ + 2 && pz < mainEndZ - 2) {
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 1.2), accentMat);
+                        base.position.set(0, h + 0.56, pz);
+                        group.add(base);
+
+                        const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), pantoMat);
+                        arm1.position.set(0, h + 0.9, pz - 0.15);
+                        arm1.rotation.x = 0.45;
+                        group.add(arm1);
+
+                        const bow = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.16), pantoMat);
+                        bow.position.set(0, h + 1.22, pz + 0.05);
+                        group.add(bow);
+                    }
+                });
+            } else if (cfg.type === 'elektrichka') {
+                // Вагоны пригородной электрички ЭП2Д с межвагонными переходами и крышевым оборудованием
+                const carCount = 3;
+                const gapLen = 1.15;
+                const carLen = (len - gapLen * (carCount - 1)) / carCount;
+
+                for (let i = 0; i < carCount; i++) {
+                    const cz = -len / 2 + carLen / 2 + i * (carLen + gapLen);
+                    const car = new THREE.Mesh(new THREE.BoxGeometry(w, h, carLen), bodyMat);
+                    car.position.set(0, h / 2 + 0.46, cz);
+                    car.castShadow = true;
+                    car.receiveShadow = true;
+                    group.add(car);
+
+                    // Скругленная/скошенная крыша и блоки вентиляции
+                    const roof = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.22, carLen - 0.2), accentMat);
+                    roof.position.set(0, h + 0.54, cz);
+                    group.add(roof);
+
+                    const hvac = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 2.4), bodyMat);
+                    hvac.position.set(0, h + 0.74, cz);
+                    group.add(hvac);
+
+                    // Красная полоса РЖД по борту
+                    const redBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.46, carLen + 0.02), stripeMat);
+                    redBand.position.set(0, 1.16, cz);
+                    group.add(redBand);
+
+                    // Ряд пассажирских окон по обоим бортам
+                    const winStrip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.76, carLen - 2.6), windowGlassMat);
+                    winStrip.position.set(0, 2.24, cz);
+                    group.add(winStrip);
+
+                    // Двустворчатые автоматические двери
+                    [-carLen * 0.34, carLen * 0.34].forEach(dz => {
+                        const door = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 2.12, 1.38), accentMat);
+                        door.position.set(0, 1.56, cz + dz);
+                        group.add(door);
+                    });
+
+                    // Межвагонный переход (суфле) между вагонами
+                    if (i < carCount - 1) {
+                        const gangway = new THREE.Mesh(
+                            new THREE.BoxGeometry(w * 0.88, h * 0.9, gapLen + 0.1),
+                            bellowsMat
+                        );
+                        gangway.position.set(0, h / 2 + 0.46, cz + carLen / 2 + gapLen / 2);
+                        group.add(gangway);
+                    }
+                }
+
+                // Токоприемник на среднем вагоне
+                const pantoMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.7, roughness: 0.3 });
+                const panto = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.58, 1.1), pantoMat);
+                panto.position.set(0, h + 0.88, 0);
+                group.add(panto);
+            } else {
+                // Товарный состав: магистральный локомотив с кабиной и полувагоны/контейнеры с ребрами жесткости
+                const locoLen = 14.5;
+                const locoZ = len / 2 - locoLen / 2;
+                const loco = new THREE.Mesh(new THREE.BoxGeometry(w, h + 0.24, locoLen), accentMat);
+                loco.position.set(0, (h + 0.24) / 2 + 0.46, locoZ);
+                loco.castShadow = true;
+                loco.receiveShadow = true;
+                group.add(loco);
+
+                // Выступающий капот локомотива
+                const hood = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 1.5, 3.2), accentMat);
+                hood.position.set(0, 1.25, locoZ + locoLen / 2 + 1.4);
+                hood.castShadow = true;
+                group.add(hood);
+
+                // Лобовые стекла кабины машиниста
+                const cabWin = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.66, 2.2), windowGlassMat);
+                cabWin.position.set(0, 2.58, locoZ + locoLen / 2 - 1.5);
+                group.add(cabWin);
+
+                const locoStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.34, locoLen + 0.04), stripeMat);
+                locoStripe.position.set(0, 1.42, locoZ);
+                group.add(locoStripe);
+
+                // Реалистичные грузовые полувагоны и контейнеры с ребрами жесткости
+                const containerColors = [0x7c2d12, 0x365314, 0x1e3a8a, 0x57534e];
+                let zCursor = len / 2 - locoLen - 1.3;
+                let idx = 0;
+                while (zCursor - 10.5 > -len / 2) {
+                    const cLen = 10.2;
+                    const cMat = new THREE.MeshStandardMaterial({
+                        color: containerColors[idx % containerColors.length],
+                        roughness: 0.72,
+                        metalness: 0.28
+                    });
+                    const box = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, h - 0.2, cLen), cMat);
+                    box.position.set(0, (h - 0.2) / 2 + 0.56, zCursor - cLen / 2);
+                    box.castShadow = true;
+                    box.receiveShadow = true;
+                    group.add(box);
+
+                    // Вертикальные ребра жесткости на борту вагона
+                    for (let rz = -cLen / 2 + 1.4; rz <= cLen / 2 - 1.4; rz += 2.4) {
+                        const rib = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, h - 0.35, 0.22), underframeMat);
+                        rib.position.set(0, (h - 0.2) / 2 + 0.56, zCursor - cLen / 2 + rz);
+                        group.add(rib);
+                    }
+
+                    // Сцепное устройство между вагонами
+                    const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.35, 1.3), underframeMat);
+                    coupler.position.set(0, 0.85, zCursor + 0.65);
+                    group.add(coupler);
+
+                    zCursor -= cLen + 1.25;
+                    idx++;
+                }
+            }
+
+            // Теплые галогенные буферные фонари спереди (+Z) и красные хвостовые сигналы (-Z)
+            const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+            [-0.88, 0.88].forEach(lx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.22), headLightMat);
+                hl.position.set(lx, 1.14, len / 2 - 0.12);
+                group.add(hl);
+            });
+
+            const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+            [-0.88, 0.88].forEach(lx => {
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.22), tailLightMat);
+                tl.position.set(lx, 1.24, -len / 2 + 0.08);
+                group.add(tl);
+            });
+
+            // Стальные поручни зацепа по бокам и на хвостовом торце
+            const railMat = new THREE.MeshStandardMaterial({
+                color: 0xd4d4d8,
+                metalness: 0.88,
+                roughness: 0.22
+            });
+            const leftGrab = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, len * 0.86, 8), railMat);
+            leftGrab.rotation.x = Math.PI / 2;
+            leftGrab.position.set(-w / 2 - 0.09, 1.44, 0);
+            group.add(leftGrab);
+
+            const rightGrab = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, len * 0.86, 8), railMat);
+            rightGrab.rotation.x = Math.PI / 2;
+            rightGrab.position.set(w / 2 + 0.09, 1.44, 0);
+            group.add(rightGrab);
+
+            const rearGrab = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, w * 0.82, 8), railMat);
+            rearGrab.rotation.z = Math.PI / 2;
+            rearGrab.position.set(0, 1.46, -len / 2 - 0.12);
+            group.add(rearGrab);
+
+            group.userData = { leftGrab, rightGrab, rearGrab, width: w, length: len };
+            return group;
+        }
+
+        /**
+         * ============================================================================
+         * 5. БЕСКОНЕЧНЫЙ 3D-МИР: РЕЛЬСЫ, ЩЕБЕНЬ, СТАНЦИИ, ДОМА И ДЕРЕВЬЯ
+         * ============================================================================
+         */
+        const worldTrackGroup = new THREE.Group();
+        scene.add(worldTrackGroup);
+
+        // Естественная земля и травяной покров вдоль железной дороги
+        const groundMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(320, 950),
+            new THREE.MeshStandardMaterial({ map: groundTexture, roughness: 0.95 })
+        );
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.receiveShadow = true;
+        worldTrackGroup.add(groundMesh);
+
+        // Щебеночная балластная призма под 3 путями
+        const ballastMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(14.8, 0.28, 950),
+            new THREE.MeshStandardMaterial({ map: gravelTexture, roughness: 0.92 })
+        );
+        ballastMesh.position.y = 0.14;
+        ballastMesh.receiveShadow = true;
+        worldTrackGroup.add(ballastMesh);
+
+        // Стальные рельсы с легкой ржавчиной по бокам и блестящей головкой
+        const railGeo = new THREE.BoxGeometry(0.13, 0.19, 950);
+        const railMetalMat = new THREE.MeshStandardMaterial({ color: 0x71717a, metalness: 0.8, roughness: 0.32 });
+        TRACK_X.forEach(tx => {
+            [-0.76, 0.76].forEach(offset => {
+                const rail = new THREE.Mesh(railGeo, railMetalMat);
+                rail.position.set(tx + offset, 0.35, 0);
+                rail.receiveShadow = true;
+                worldTrackGroup.add(rail);
+            });
+        });
+
+        // Железобетонные шпалы
+        const sleeperPool = [];
+        const sleeperGeo = new THREE.BoxGeometry(11.6, 0.16, 0.34);
+        const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x6b6762, roughness: 0.9 });
+        for (let i = 0; i < 110; i++) {
+            const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
+            sleeper.position.set(0, 0.25, 0);
+            sleeper.receiveShadow = true;
+            scene.add(sleeper);
+            sleeperPool.push(sleeper);
+        }
+
+        // Опоры контактной сети и несущие тросы вдоль путей
+        const catenaryPool = [];
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.65, roughness: 0.4 });
+        const wireMat = new THREE.MeshBasicMaterial({ color: 0x334155 });
+        for (let i = 0; i < 9; i++) {
+            const poleGroup = new THREE.Group();
+            [-7.6, 7.6].forEach(px => {
+                const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 7.6, 8), poleMat);
+                mast.position.set(px, 3.8, 0);
+                mast.castShadow = true;
+                poleGroup.add(mast);
+            });
+            const crossArm = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.14, 0.14), poleMat);
+            crossArm.position.set(0, 7.1, 0);
+            poleGroup.add(crossArm);
+
+            TRACK_X.forEach(tx => {
+                const wire = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 36), wireMat);
+                wire.position.set(tx, 6.75, 0);
+                poleGroup.add(wire);
+            });
+
+            scene.add(poleGroup);
+            catenaryPool.push(poleGroup);
+        }
+
+        // Городской пейзаж на фоне (плотный город с кварталами, окнами, башнями и деревьями)
+        const sceneryPool = [];
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.9 });
+        const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3f5a36, roughness: 0.85 });
+        const buildingColors = [0xcbd5e1, 0xd6d3d1, 0xb8c0c8, 0xc2b8a3, 0x94a3b8, 0xe2e8f0];
+        const facadeDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.3 });
+        const litWindowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+        function createCityBlockGroup(index) {
+            const side = index % 2 === 0 ? -1 : 1;
+            const g = new THREE.Group();
+            const baseDistX = side * (34 + (index % 3) * 14);
+
+            // Создаём многоэтажный городской квартал (основное здание + пристройка/башня + окна)
+            const bH = 18 + ((index * 7) % 28);
+            const bW = 14 + ((index * 5) % 10);
+            const bD = 18 + ((index * 3) % 9);
+            const bMat = new THREE.MeshStandardMaterial({
+                color: buildingColors[index % buildingColors.length],
+                roughness: 0.78,
+                metalness: 0.12
+            });
+
+            const bldg = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), bMat);
+            bldg.position.set(baseDistX, bH / 2, 0);
+            bldg.castShadow = true;
+            bldg.receiveShadow = true;
+            g.add(bldg);
+
+            // Крышная надстройка / технический блок
+            const penthouse = new THREE.Mesh(new THREE.BoxGeometry(bW * 0.45, 2.4, bD * 0.45), facadeDarkMat);
+            penthouse.position.set(baseDistX, bH + 1.2, 0);
+            g.add(penthouse);
+
+            // Ряды окон на фасаде здания, обращённом к железной дороге
+            const faceX = baseDistX - side * (bW / 2 + 0.06);
+            const rows = Math.min(8, Math.floor(bH / 3.4));
+            const cols = 3;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const isLit = ((index + r * 3 + c) % 5) === 0;
+                    const win = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.12, 1.35, 2.1),
+                        isLit ? litWindowMat : facadeDarkMat
+                    );
+                    const wy = 3.2 + r * 3.1;
+                    const wz = (c - 1) * (bD * 0.28);
+                    win.position.set(faceX, wy, wz);
+                    g.add(win);
+                }
+            }
+
+            // Вторая линия зданий глубже в городе для объёмного силуэта мегаполиса
+            const farH = 24 + ((index * 11) % 34);
+            const farW = 16 + ((index * 7) % 11);
+            const farD = 20 + ((index * 5) % 10);
+            const farMat = new THREE.MeshStandardMaterial({
+                color: buildingColors[(index + 2) % buildingColors.length],
+                roughness: 0.85
+            });
+            const farBldg = new THREE.Mesh(new THREE.BoxGeometry(farW, farH, farD), farMat);
+            farBldg.position.set(baseDistX + side * 22, farH / 2, 6);
+            g.add(farBldg);
+
+            // Деревья на привокзальной / городской полосе перед зданиями
+            const treeX = baseDistX - side * 12;
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 3.0, 7), trunkMat);
+            trunk.position.set(treeX, 1.5, -5);
+            g.add(trunk);
+
+            const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + (index % 2) * 0.5, 1), foliageMat);
+            crown.position.set(treeX, 4.1, -5);
+            g.add(crown);
+
+            return g;
+        }
+
+        for (let i = 0; i < 36; i++) {
+            const g = createCityBlockGroup(i);
+            scene.add(g);
+            sceneryPool.push(g);
+        }
+
+        // Пул 3D-станций (остановок)
+        let activeStations = [];
+
+        function getStationTemplateByIndex(idx) {
+            return STATION_TEMPLATES[idx % STATION_TEMPLATES.length];
+        }
+
+        function createStation3D(stationIndex) {
+            const tpl = getStationTemplateByIndex(stationIndex);
+            const zCenter = stationIndex * STATION_INTERVAL;
+            const group = new THREE.Group();
+            group.position.set(0, 0, zCenter);
+
+            const platMat = new THREE.MeshStandardMaterial({ map: concreteTexture, roughness: 0.85 });
+            const edgeLineMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.6 });
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.45, roughness: 0.5 });
+            const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
+
+            // Левый и правый бетонные перроны остановки
+            [PLATFORM_LEFT_X, PLATFORM_RIGHT_X].forEach(px => {
+                const plat = new THREE.Mesh(new THREE.BoxGeometry(PLATFORM_HALF_W * 2, 0.92, PLATFORM_LENGTH), platMat);
+                plat.position.set(px, 0.46, 0);
+                plat.receiveShadow = true;
+                group.add(plat);
+
+                // Желтая тактильная полоса безопасности вдоль края платформы
+                const lineX = px < 0 ? px + PLATFORM_HALF_W - 0.32 : px - PLATFORM_HALF_W + 0.32;
+                const line = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.93, PLATFORM_LENGTH), edgeLineMat);
+                line.position.set(lineX, 0.46, 0);
+                group.add(line);
+
+                // Металлический навес над платформой
+                const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, PLATFORM_LENGTH * 0.72), roofMat);
+                canopy.position.set(px, 5.1, 0);
+                canopy.castShadow = true;
+                group.add(canopy);
+
+                // Опорные колонны и скамейки ожидания
+                for (let lz = -24; lz <= 24; lz += 16) {
+                    const col = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.16, 0.18, 4.3, 10),
+                        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5 })
+                    );
+                    col.position.set(px, 3.0, lz);
+                    group.add(col);
+
+                    // Станционная скамейка
+                    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 2.2), benchWoodMat);
+                    bench.position.set(px + (px < 0 ? -1.4 : 1.4), 1.14, lz + 4);
+                    group.add(bench);
+                }
+            });
+
+            // 3D-таблички с названием станции
+            const signTex = createStationSignTexture(tpl.name, tpl.bonusMult, tpl.isMajorHub);
+            const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 });
+            const signBoard = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.55, 0.22), signMat);
+            signBoard.position.set(PLATFORM_LEFT_X, 3.7, -PLATFORM_LENGTH * 0.32);
+            signBoard.rotation.y = 0.22;
+            group.add(signBoard);
+
+            const signBoardR = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.55, 0.22), signMat);
+            signBoardR.position.set(PLATFORM_RIGHT_X, 3.7, PLATFORM_LENGTH * 0.15);
+            signBoardR.rotation.y = -0.22;
+            group.add(signBoardR);
+
+            // Охранники, патрулирующие перроны этой станции
+            const stationGuards = [];
+            const g1 = createGuardMesh();
+            g1.position.set(PLATFORM_LEFT_X, 0.92, 10);
+            group.add(g1);
+            stationGuards.push({ mesh: g1, baseX: PLATFORM_LEFT_X, zLocal: 10, dir: 1, speed: 3.1 });
+
+            if (stationIndex > 0) {
+                const g2 = createGuardMesh();
+                g2.position.set(PLATFORM_RIGHT_X, 0.92, -14);
+                group.add(g2);
+                stationGuards.push({ mesh: g2, baseX: PLATFORM_RIGHT_X, zLocal: -14, dir: -1, speed: 3.5 });
+            }
+
+            scene.add(group);
+            return {
+                index: stationIndex,
+                template: tpl,
+                zCenter,
+                zStart: zCenter - PLATFORM_LENGTH / 2,
+                zEnd: zCenter + PLATFORM_LENGTH / 2,
+                group,
+                guards: stationGuards
+            };
+        }
+
+        function ensureStationsAroundZ(playerZ) {
+            const currentIdx = Math.max(0, Math.round(playerZ / STATION_INTERVAL));
+            const neededIndices = [currentIdx - 1, currentIdx, currentIdx + 1, currentIdx + 2].filter(i => i >= 0);
+
+            for (let i = activeStations.length - 1; i >= 0; i--) {
+                if (!neededIndices.includes(activeStations[i].index)) {
+                    scene.remove(activeStations[i].group);
+                    activeStations.splice(i, 1);
+                }
+            }
+
+            for (const idx of neededIndices) {
+                if (!activeStations.some(s => s.index === idx)) {
+                    activeStations.push(createStation3D(idx));
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. СОСТОЯНИЕ ИГРОКА, ПОЕЗДОВ И ФИЗИКА ОСТАНОВОК
+         * ============================================================================
+         */
+        const playerMesh = createPlayerMesh();
+        scene.add(playerMesh);
+
+        const player = {
+            x: PLATFORM_LEFT_X,
+            y: 0.92,
+            z: 0,
+            runVivors: 0,
+            lastStationBonusIdx: 0,
+            attachedTrain: null,
+            attachSide: 'left',
+            attachZOffset: 0,
+            stamina: 100,
+            invulnTimer: 0,
+            coinTickTimer: 0,
+            walkCycle: 0
+        };
+
+        let trains = [];
+        let trackSpawnTimers = [0.5, 1.8, 1.1];
+        let particles3D = [];
+
+        // Режим камеры: 'third' (3-е лицо) или 'first' (1-е лицо из глаз)
+        let perspectiveMode = 'third';
+        let camYawOffset = 0;
+        let camPitchOffset = 0;
+        let isLookingBack = false;
+        let isDraggingCam = false;
+        let lastPointerX = 0;
+        let lastPointerY = 0;
+
+        const keys = { up: false, down: false, left: false, right: false };
+        let isGameStarted = false;
+        let isShopOpen = false;
+
+        function resetToCurrentStation() {
+            player.attachedTrain = null;
+            player.runVivors = 0;
+            player.stamina = 100;
+            const stIdx = Math.max(0, Math.round(player.z / STATION_INTERVAL));
+            ensureStationsAroundZ(stIdx * STATION_INTERVAL);
+            player.x = PLATFORM_LEFT_X;
+            player.y = 0.92;
+            player.z = stIdx * STATION_INTERVAL;
+            player.lastStationBonusIdx = stIdx;
+            updateHUD();
+        }
+
+        // Проверка, находится ли координата (x, z) на перроне какой-либо станции
+        function getPlatformAt(x, z) {
+            const onLeft = Math.abs(x - PLATFORM_LEFT_X) <= PLATFORM_HALF_W;
+            const onRight = Math.abs(x - PLATFORM_RIGHT_X) <= PLATFORM_HALF_W;
+            if (!onLeft && !onRight) return null;
+
+            for (const st of activeStations) {
+                if (z >= st.zStart && z <= st.zEnd) {
+                    return st;
+                }
+            }
+            return null;
+        }
+
+        // Поиск ближайшей станции впереди от координаты Z
+        function getNextStationAhead(z) {
+            const idx = Math.max(0, Math.ceil((z - PLATFORM_LENGTH * 0.4) / STATION_INTERVAL));
+            ensureStationsAroundZ(z);
+            return activeStations.find(s => s.index === idx) || activeStations[0];
+        }
+
+        // Спавн поезда на одном из 3 путей
+        function spawnTrain(trackIdx) {
+            const trackX = TRACK_X[trackIdx];
+            // На среднем пути (index 1) чаще ходит скоростной Сапсан
+            let cfg;
+            const r = Math.random();
+            if (trackIdx === 1) {
+                cfg = r < 0.55 ? TRAIN_CONFIGS[2] : (r < 0.85 ? TRAIN_CONFIGS[0] : TRAIN_CONFIGS[1]);
+            } else {
+                cfg = r < 0.5 ? TRAIN_CONFIGS[0] : (r < 0.8 ? TRAIN_CONFIGS[1] : TRAIN_CONFIGS[2]);
+            }
+
+            const spawnZ = player.z - 125;
+            // Не спавним, если на этом пути рядом уже есть поезд
+            const tooClose = trains.some(tr => Math.abs(tr.x - trackX) < 1 && Math.abs(tr.z - spawnZ) < cfg.length + 34);
+            if (tooClose) return;
+
+            const mesh = createTrainMesh(cfg);
+            mesh.position.set(trackX, 0, spawnZ);
+            scene.add(mesh);
+
+            trains.push({
+                x: trackX,
+                z: spawnZ,
+                cfg,
+                mesh,
+                currentSpeed: cfg.cruiseSpeed * 0.85,
+                state: 'cruising', // 'cruising' | 'braking' | 'stopped' | 'accelerating'
+                stopTimer: 0,
+                stoppedStationKey: null,
+                hornPlayed: false
+            });
+        }
+
+        function updateTrainStationBehavior(tr, dt) {
+            const cfg = tr.cfg;
+            const canStopHere = (st) => {
+                if (!st) return false;
+                if (cfg.stopsAtAllStations) return true;
+                if (cfg.stopsAtMajorHubs && st.template.isMajorHub) return true;
+                return false;
+            };
+
+            let targetStation = null;
+            for (const st of activeStations) {
+                const stKey = `${st.index}_${trackIndexOfTrain(tr)}`;
+                if (tr.stoppedStationKey === stKey) continue;
+                const distToPlatformCenter = st.zCenter - tr.z;
+                if (distToPlatformCenter > -12 && distToPlatformCenter < 85 && canStopHere(st)) {
+                    targetStation = st;
+                    break;
+                }
+            }
+
+            if (tr.state === 'stopped') {
+                tr.currentSpeed = 0;
+                tr.stopTimer -= dt;
+                if (tr.stopTimer <= 0) {
+                    tr.state = 'accelerating';
+                }
+                return;
+            }
+
+            if (targetStation) {
+                const dist = targetStation.zCenter - tr.z;
+                const stKey = `${targetStation.index}_${trackIndexOfTrain(tr)}`;
+
+                if (dist > 4 && tr.state !== 'accelerating') {
+                    tr.state = 'braking';
+                    const desiredSpeed = Math.max(5.5, Math.min(cfg.cruiseSpeed, dist * 0.65));
+                    tr.currentSpeed += (desiredSpeed - tr.currentSpeed) * Math.min(1, dt * 4.5);
+                } else if (Math.abs(dist) <= 4 && tr.state === 'braking') {
+                    tr.state = 'stopped';
+                    tr.currentSpeed = 0;
+                    tr.stopTimer = cfg.type === 'elektrichka' ? 4.2 : 3.4;
+                    tr.stoppedStationKey = stKey;
+                    if (Math.abs(tr.z - player.z) < 55) {
+                        sfx.playWhistle();
+                        showToast(`🚉 ${cfg.name} остановился на станции «${targetStation.template.name}»!`, 'info');
+                    }
+                }
+            } else {
+                tr.state = 'accelerating';
+                tr.currentSpeed += (cfg.cruiseSpeed - tr.currentSpeed) * Math.min(1, dt * 2.2);
+                if (Math.abs(tr.currentSpeed - cfg.cruiseSpeed) < 1.5) {
+                    tr.state = 'cruising';
+                }
+            }
+        }
+
+        function trackIndexOfTrain(tr) {
+            let bestIdx = 0;
+            let bestDiff = Infinity;
+            TRACK_X.forEach((tx, idx) => {
+                const d = Math.abs(tr.x - tx);
+                if (d < bestDiff) {
+                    bestDiff = d;
+                    bestIdx = idx;
+                }
+            });
+            return bestIdx;
+        }
+
+        function updateCamera(dt) {
+            const speedRatio = player.attachedTrain ? (player.attachedTrain.currentSpeed / 68) : 0;
+            const targetFov = (perspectiveMode === 'first' ? 74 : 60) + speedRatio * 14;
+            camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+            camera.updateProjectionMatrix();
+
+            const backYaw = isLookingBack ? Math.PI : 0;
+
+            if (perspectiveMode === 'first') {
+                // ВИД ОТ 1-ГО ЛИЦА (из глаз паркурщика)
+                const isMoving = !player.attachedTrain && (keys.up || keys.down || keys.left || keys.right);
+                const headBobY = isMoving ? Math.sin(player.walkCycle * 2) * 0.08 : 0;
+                const trainShakeX = player.attachedTrain ? (Math.random() - 0.5) * 0.03 * speedRatio : 0;
+                const trainShakeY = player.attachedTrain ? (Math.random() - 0.5) * 0.03 * speedRatio : 0;
+
+                const eyePos = new THREE.Vector3(
+                    player.x + trainShakeX,
+                    player.y + 1.72 + headBobY + trainShakeY,
+                    player.z + 0.1
+                );
+                camera.position.lerp(eyePos, Math.min(1, dt * 24));
+
+                let baseYaw = 0;
+                if (player.attachedTrain && !isLookingBack) {
+                    if (player.attachSide === 'left') baseYaw = -0.32;
+                    else if (player.attachSide === 'right') baseYaw = 0.32;
+                }
+
+                const totalYaw = baseYaw + backYaw + camYawOffset;
+                const lookTarget = new THREE.Vector3(
+                    camera.position.x + Math.sin(totalYaw) * 18,
+                    camera.position.y + camPitchOffset * 8 - 0.4,
+                    camera.position.z + Math.cos(totalYaw) * 18
+                );
+                camera.lookAt(lookTarget);
+
+                fpHandsMesh.visible = Boolean(player.attachedTrain) && !isLookingBack;
+                if (fpHandsMesh.visible) {
+                    const gripTremor = Math.sin(performance.now() * 0.03) * 0.008 * (0.3 + speedRatio);
+                    fpHandsMesh.position.set(0, gripTremor, 0);
+                }
+            } else {
+                // ВИД ОТ 3-ГО ЛИЦА (с поддержкой взгляда назад на хвостовую часть пути)
+                fpHandsMesh.visible = false;
+
+                const offsetX = 0;
+                const offsetY = 5.4;
+                const offsetZ = isLookingBack ? 9.2 : -9.2;
+
+                const cosA = Math.cos(camYawOffset);
+                const sinA = Math.sin(camYawOffset);
+                const rotX = offsetX * cosA - offsetZ * sinA;
+                const rotZ = offsetX * sinA + offsetZ * cosA;
+
+                const desiredCamPos = new THREE.Vector3(
+                    player.x * 0.72 + rotX,
+                    player.y + offsetY + speedRatio * 1.2 + camPitchOffset * 3,
+                    player.z + rotZ + (isLookingBack ? speedRatio * 1.8 : -speedRatio * 1.8)
+                );
+
+                camera.position.lerp(desiredCamPos, Math.min(1, dt * 10));
+                const lookZ = isLookingBack ? player.z - 14 : player.z + 11;
+                camera.lookAt(player.x * 0.75, player.y + 1.65, lookZ);
+            }
+        }
+
+        // Поиск поезда в радиусе зацепа
+        function findHookableTrain() {
+            const grabDist = 2.6 + gameState.upgrades.gloves * 0.25;
+            let best = null;
+            let bestScore = Infinity;
+
+            for (const tr of trains) {
+                const halfW = tr.mesh.userData.width / 2;
+                const halfL = tr.mesh.userData.length / 2;
+
+                const clampedX = Math.max(tr.x - halfW, Math.min(player.x, tr.x + halfW));
+                const clampedZ = Math.max(tr.z - halfL, Math.min(player.z, tr.z + halfL));
+                const dist = Math.hypot(player.x - clampedX, player.z - clampedZ);
+
+                if (dist <= grabDist && dist < bestScore) {
+                    bestScore = dist;
+                    best = tr;
+                }
+            }
+            return best;
+        }
+
+        function toggleHookAction() {
+            if (!isGameStarted || isShopOpen) return;
+
+            if (player.attachedTrain) {
+                jumpOffTrain();
+                return;
+            }
+
+            const tr = findHookableTrain();
+            if (tr) {
+                player.attachedTrain = tr;
+                const halfW = tr.mesh.userData.width / 2;
+                const halfL = tr.mesh.userData.length / 2;
+
+                // Определяем, зацепился игрок за левый борт, правый борт или за хвост состава
+                if (player.z < tr.z - halfL + 1.2) {
+                    player.attachSide = 'rear';
+                    player.attachZOffset = -halfL - 0.35;
+                } else {
+                    player.attachSide = player.x <= tr.x ? 'left' : 'right';
+                    player.attachZOffset = Math.max(-halfL + 2, Math.min(halfL - 2, player.z - tr.z));
+                }
+
+                player.stamina = 100;
+                player.coinTickTimer = 0;
+
+                sfx.playHook();
+                spawn3DParticles(player.x, player.y + 1, player.z, 0x22d3ee, 14);
+                showToast(`🪝 Зацеп за «${tr.cfg.name}»!`, 'info');
+                updateHUD();
+            }
+        }
+
+        function jumpOffTrain() {
+            const tr = player.attachedTrain;
+            if (!tr) return;
+
+            const speedAtJump = tr.currentSpeed; // м/с
+            player.attachedTrain = null;
+
+            // Отпрыгиваем в сторону ближайшего перрона
+            const jumpDir = player.attachSide === 'left' ? -1 : (player.attachSide === 'right' ? 1 : (player.x < 0 ? -1 : 1));
+            player.x += jumpDir * 2.4;
+            player.y = 0.92;
+
+            sfx.playUnhook();
+            spawn3DParticles(player.x, player.y + 0.8, player.z, 0xd4d4d8, 10);
+
+            // Проверяем, попал ли игрок на платформу остановки!
+            const station = getPlatformAt(player.x, player.z);
+            if (station) {
+                const safeJumpSpeed = 24 + gameState.upgrades.gloves * 6.5;
+                if (speedAtJump > safeJumpSpeed) {
+                    handlePlayerFail(`Слишком высокая скорость при прыжке (${Math.round(speedAtJump * 3.6)} км/ч)! Прокачай перчатки или жди остановку.`);
+                    return;
+                }
+                bankRunVivors(station);
+            } else {
+                showToast('⚠️ Ты спрыгнул на пути! Добеги до ближайшего перрона станции!', 'warn');
+            }
+            updateHUD();
+        }
+
+        function bankRunVivors(station) {
+            const raw = Math.floor(player.runVivors);
+            if (raw <= 0) {
+                showToast(`🚉 Высадка на станции «${station.template.name}»`, 'info');
+                return;
+            }
+            const total = Math.round(raw * station.template.bonusMult);
+            gameState.vivors += total;
+            player.runVivors = 0;
+            saveProgress();
+            sfx.playStationBonus();
+            spawn3DParticles(player.x, player.y + 1.2, player.z, 0xeab308, 20);
+            showToast(`💰 Станция «${station.template.name}» (x${station.template.bonusMult}): +${total} Виворов в банк!`, 'success');
+        }
+
+        function handlePlayerFail(reason) {
+            if (gameState.upgrades.helmet > 0) {
+                gameState.upgrades.helmet = 0;
+                saveProgress();
+                player.attachedTrain = null;
+                player.invulnTimer = 2.5;
+                const stIdx = Math.max(0, Math.round(player.z / STATION_INTERVAL));
+                ensureStationsAroundZ(stIdx * STATION_INTERVAL);
+                player.x = PLATFORM_LEFT_X;
+                player.y = 0.92;
+                player.z = stIdx * STATION_INTERVAL;
+
+                sfx.playHook();
+                spawn3DParticles(player.x, player.y + 1.5, player.z, 0x94a3b8, 20);
+                showToast('🪖 ШЛЕМ СПАС ТЕБЯ! Виворы в пути сохранены!', 'warn');
+                updateHUD();
+                return;
+            }
+
+            const lost = Math.floor(player.runVivors);
+            sfx.playCrash();
+            spawn3DParticles(player.x, player.y + 1, player.z, 0xb91c1c, 22);
+            showToast(
+                lost > 0 ? `💥 ${reason} Потеряно ${lost} Виворов!` : `💥 ${reason}`,
+                'danger'
+            );
+            resetToCurrentStation();
+        }
+
+        /**
+         * ============================================================================
+         * 7. 3D-ЧАСТИЦЫ И ОБНОВЛЕНИЕ КАДРА (UPDATE)
+         * ============================================================================
+         */
+        const particleGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+        function spawn3DParticles(x, y, z, colorHex, count = 12) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const mesh = new THREE.Mesh(particleGeo, mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+                particles3D.push({
+                    mesh,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: 2 + Math.random() * 6,
+                    vz: (Math.random() - 0.5) * 8,
+                    life: 0.5 + Math.random() * 0.4
+                });
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const box = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-900/90 border-white/25 text-slate-100',
+                success: 'bg-emerald-950/90 border-emerald-400/50 text-emerald-100',
+                warn: 'bg-amber-950/90 border-amber-400/50 text-amber-100',
+                danger: 'bg-red-950/90 border-red-400/60 text-red-100'
+            };
+            el.className = `${colors[type] || colors.info} border px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold shadow-xl backdrop-blur-md transition-all duration-300 text-center`;
+            el.textContent = message;
+            box.appendChild(el);
+
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-8px)';
+                setTimeout(() => el.remove(), 300);
+            }, 2500);
+        }
+
+        function update(dt) {
+            if (!isGameStarted || isShopOpen) return;
+
+            if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+            ensureStationsAroundZ(player.z);
+
+            // 1. Обновление поездов (спавн, движение, остановки)
+            for (let i = 0; i < 3; i++) {
+                trackSpawnTimers[i] -= dt;
+                if (trackSpawnTimers[i] <= 0) {
+                    spawnTrain(i);
+                    trackSpawnTimers[i] = 3.2 + Math.random() * 3.5;
+                }
+            }
+
+            for (let i = trains.length - 1; i >= 0; i--) {
+                const tr = trains[i];
+                updateTrainStationBehavior(tr, dt);
+                tr.z += tr.currentSpeed * dt;
+                tr.mesh.position.z = tr.z;
+
+                // Гудок Сапсана при приближении к игроку
+                if (tr.cfg.type === 'sapsan' && !tr.hornPlayed && Math.abs(tr.z - player.z) < 42) {
+                    tr.hornPlayed = true;
+                    sfx.playSapsanHorn();
+                }
+
+                // Удаление поездов, ушедших далеко вперед или оставшихся далеко позади
+                if (tr.z - player.z > 240 || player.z - tr.z > 180) {
+                    if (player.attachedTrain === tr) {
+                        player.attachedTrain = null;
+                    }
+                    scene.remove(tr.mesh);
+                    trains.splice(i, 1);
+                }
+            }
+
+            // 2. Патрулирование охраны на станциях
+            for (const st of activeStations) {
+                for (const g of st.guards) {
+                    g.zLocal += g.dir * g.speed * dt;
+                    if (g.zLocal > PLATFORM_LENGTH * 0.4) {
+                        g.zLocal = PLATFORM_LENGTH * 0.4;
+                        g.dir = -1;
+                    } else if (g.zLocal < -PLATFORM_LENGTH * 0.4) {
+                        g.zLocal = -PLATFORM_LENGTH * 0.4;
+                        g.dir = 1;
+                    }
+                    g.mesh.position.z = g.zLocal;
+                    g.mesh.rotation.y = g.dir > 0 ? 0 : Math.PI;
+
+                    // Проверка поимки охраной
+                    if (!player.attachedTrain && player.invulnTimer <= 0) {
+                        const worldGuardZ = st.zCenter + g.zLocal;
+                        const dist = Math.hypot(player.x - g.baseX, player.z - worldGuardZ);
+                        if (dist < 1.8) {
+                            sfx.playWhistle();
+                            handlePlayerFail('Охранник поймал тебя на перроне!');
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 3. Движение игрока или поездка в зацепе
+            if (player.attachedTrain) {
+                const tr = player.attachedTrain;
+                const halfW = tr.mesh.userData.width / 2;
+
+                if (player.attachSide === 'left') {
+                    player.x = tr.x - halfW - 0.35;
+                    player.z = tr.z + player.attachZOffset;
+                    playerMesh.rotation.y = Math.PI / 2;
+                } else if (player.attachSide === 'right') {
+                    player.x = tr.x + halfW + 0.35;
+                    player.z = tr.z + player.attachZOffset;
+                    playerMesh.rotation.y = -Math.PI / 2;
+                } else {
+                    player.x = tr.x;
+                    player.z = tr.z + player.attachZOffset;
+                    playerMesh.rotation.y = 0;
+                }
+                player.y = 0.85;
+
+                // Начисление Виворов при движении поезда
+                if (tr.currentSpeed > 2) {
+                    const magnetMult = 1 + gameState.upgrades.magnet * 0.35;
+                    const speedFactor = tr.currentSpeed / tr.cfg.cruiseSpeed;
+                    const earnedPerSec = tr.cfg.vivorRate * speedFactor * magnetMult;
+                    player.runVivors += earnedPerSec * dt;
+
+                    player.coinTickTimer += dt;
+                    if (player.coinTickTimer >= 0.4) {
+                        player.coinTickTimer = 0;
+                        sfx.playCoin();
+                        spawn3DParticles(player.x, player.y + 1.8, player.z, 0xfbbf24, 3);
+                    }
+                }
+
+                // Бонус за проезд мимо станции на поезде!
+                const passedStationIdx = Math.floor(player.z / STATION_INTERVAL);
+                if (passedStationIdx > player.lastStationBonusIdx) {
+                    player.lastStationBonusIdx = passedStationIdx;
+                    const stTpl = getStationTemplateByIndex(passedStationIdx);
+                    const magnetMult = 1 + gameState.upgrades.magnet * 0.35;
+                    const transitBonus = Math.round(35 * stTpl.bonusMult * magnetMult);
+                    player.runVivors += transitBonus;
+                    sfx.playStationBonus();
+                    showToast(`🚄 Пройден перегон до «${stTpl.name}»! +${transitBonus} Виворов в карман!`, 'success');
+                }
+
+                // Расход хватки (стамины)
+                const glovesReduction = Math.pow(0.88, gameState.upgrades.gloves);
+                const drain = tr.state === 'stopped' ? 1.5 : tr.cfg.gripDrain * glovesReduction;
+                player.stamina -= drain * dt;
+
+                if (player.stamina <= 0) {
+                    player.stamina = 0;
+                    jumpOffTrain();
+                    showToast('💦 Руки устали и разжались!', 'warn');
+                }
+
+                // Анимация держащегося зацепера
+                playerMesh.userData.leftArm.rotation.x = -2.4;
+                playerMesh.userData.rightArm.rotation.x = -2.4;
+                playerMesh.userData.leftLeg.rotation.x = 0.15;
+                playerMesh.userData.rightLeg.rotation.x = -0.15;
+
+                updateGripHUD(tr);
+            } else {
+                document.getElementById('grip-hud').classList.add('hidden');
+
+                // Нормальное управление WASD / стрелками:
+                // W / Вверх = вперёд (+Z по пути), S / Вниз = назад (-Z), A / Влево = влево (-X), D / Вправо = вправо (+X)
+                // С учётом горизонтального поворота камеры (camYawOffset), чтобы движение всегда совпадало с экраном
+                let inputForward = 0;
+                let inputRight = 0;
+                if (keys.up) inputForward += 1;
+                if (keys.down) inputForward -= 1;
+                if (keys.right) inputRight += 1;
+                if (keys.left) inputRight -= 1;
+
+                if (inputForward !== 0 || inputRight !== 0) {
+                    const cosY = Math.cos(camYawOffset);
+                    const sinY = Math.sin(camYawOffset);
+
+                    // Вектор «вперёд» и «вправо» в плоскости XZ с учётом угла обзора камеры
+                    const forwardX = sinY;
+                    const forwardZ = cosY;
+                    const rightX = -cosY;
+                    const rightZ = sinY;
+
+                    let moveX = forwardX * inputForward + rightX * inputRight;
+                    let moveZ = forwardZ * inputForward + rightZ * inputRight;
+
+                    const norm = Math.hypot(moveX, moveZ);
+                    if (norm > 0) {
+                        moveX /= norm;
+                        moveZ /= norm;
+                    }
+
+                    const runSpeed = 11.5 + gameState.upgrades.sneakers * 1.4;
+                    player.x += moveX * runSpeed * dt;
+                    player.z += moveZ * runSpeed * dt;
+
+                    playerMesh.rotation.y = Math.atan2(moveX, moveZ);
+                    player.walkCycle += dt * 14;
+                    playerMesh.userData.leftLeg.rotation.x = Math.sin(player.walkCycle) * 0.65;
+                    playerMesh.userData.rightLeg.rotation.x = -Math.sin(player.walkCycle) * 0.65;
+                    playerMesh.userData.leftArm.rotation.x = -Math.sin(player.walkCycle) * 0.5;
+                    playerMesh.userData.rightArm.rotation.x = Math.sin(player.walkCycle) * 0.5;
+                } else {
+                    playerMesh.userData.leftLeg.rotation.x = 0;
+                    playerMesh.userData.rightLeg.rotation.x = 0;
+                    playerMesh.userData.leftArm.rotation.x = 0;
+                    playerMesh.userData.rightArm.rotation.x = 0;
+                }
+
+                // Ограничение по ширине вокзала
+                player.x = Math.max(-13.8, Math.min(13.8, player.x));
+
+                // Высота игрока (на бетонном перроне выше, на путях ниже)
+                const onStationPlatform = getPlatformAt(player.x, player.z);
+                player.y = onStationPlatform ? 0.92 : 0.35;
+
+                // Если игрок с несохраненными Виворами вышел на перрон станции — сохраняем!
+                if (onStationPlatform && player.runVivors >= 1) {
+                    bankRunVivors(onStationPlatform);
+                }
+
+                // Проверка столкновения с поездом на путях
+                if (player.invulnTimer <= 0) {
+                    for (const tr of trains) {
+                        if (tr.currentSpeed < 3) continue;
+                        const halfW = tr.mesh.userData.width / 2 - 0.15;
+                        const halfL = tr.mesh.userData.length / 2 - 0.2;
+                        if (Math.abs(player.x - tr.x) < halfW + 0.35 && Math.abs(player.z - tr.z) < halfL + 0.35) {
+                            handlePlayerFail(`Сбит поездом (${tr.cfg.name})!`);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Позиция 3D-персонажа (в режиме от 1-го лица скрываем тело, чтобы не мешало обзору)
+            playerMesh.position.set(player.x, player.y, player.z);
+            playerMesh.userData.helmet.visible = gameState.upgrades.helmet > 0;
+            const blinkVisible = player.invulnTimer <= 0 || Math.floor(player.invulnTimer * 14) % 2 === 0;
+            playerMesh.visible = perspectiveMode === 'third' && blinkVisible;
+
+            // 4. Обновление бесконечного полотна, шпал, опор контактной сети и пейзажа
+            groundMesh.position.z = player.z;
+            ballastMesh.position.z = player.z;
+            worldTrackGroup.children.forEach(c => {
+                if (c !== groundMesh && c !== ballastMesh) c.position.z = player.z;
+            });
+
+            const baseSleeperZ = Math.floor((player.z - 120) / 2.2) * 2.2;
+            for (let i = 0; i < sleeperPool.length; i++) {
+                sleeperPool[i].position.z = baseSleeperZ + i * 2.2;
+            }
+
+            const baseCatZ = Math.floor((player.z - 140) / 36) * 36;
+            for (let i = 0; i < catenaryPool.length; i++) {
+                catenaryPool[i].position.z = baseCatZ + i * 36;
+            }
+
+            const baseSceneryZ = Math.floor((player.z - 160) / 26) * 26;
+            for (let i = 0; i < sceneryPool.length; i++) {
+                sceneryPool[i].position.z = baseSceneryZ + i * 26;
+            }
+
+            // 5. Обновление 3D-частиц
+            for (let i = particles3D.length - 1; i >= 0; i--) {
+                const p = particles3D[i];
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.vy -= 14 * dt;
+                p.life -= dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.5));
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles3D.splice(i, 1);
+                }
+            }
+
+            // 6. Плавная 3D-камера (1-е лицо или 3-е лицо)
+            updateCamera(dt);
+            if (typeof window.updateMultiplayerFrame === 'function') {
+                window.updateMultiplayerFrame(dt);
+            }
+            updateStationBanner();
+            updateActionButtonState();
+            updateHUD();
+        }
+
+        function updateCamera(dt) {
+            const speedRatio = player.attachedTrain ? (player.attachedTrain.currentSpeed / 68) : 0;
+            const targetFov = (perspectiveMode === 'first' ? 74 : 60) + speedRatio * 14;
+            camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+            camera.updateProjectionMatrix();
+
+            if (perspectiveMode === 'first') {
+                // ВИД ОТ 1-ГО ЛИЦА (из глаз паркурщика)
+                const isMoving = !player.attachedTrain && (keys.up || keys.down || keys.left || keys.right);
+                const headBobY = isMoving ? Math.sin(player.walkCycle * 2) * 0.08 : 0;
+                const trainShakeX = player.attachedTrain ? (Math.random() - 0.5) * 0.03 * speedRatio : 0;
+                const trainShakeY = player.attachedTrain ? (Math.random() - 0.5) * 0.03 * speedRatio : 0;
+
+                // Позиция глаз персонажа (высота ~1.72м от стоп)
+                const eyePos = new THREE.Vector3(
+                    player.x + trainShakeX,
+                    player.y + 1.72 + headBobY + trainShakeY,
+                    player.z + 0.1
+                );
+                camera.position.lerp(eyePos, Math.min(1, dt * 24));
+
+                // Базовый угол взгляда (вдоль поезда или в сторону поезда при боковом зацепе)
+                let baseYaw = 0;
+                if (player.attachedTrain) {
+                    if (player.attachSide === 'left') baseYaw = -0.32;
+                    else if (player.attachSide === 'right') baseYaw = 0.32;
+                }
+
+                const totalYaw = baseYaw + camYawOffset;
+                const lookTarget = new THREE.Vector3(
+                    camera.position.x + Math.sin(totalYaw) * 18,
+                    camera.position.y + camPitchOffset * 8 - 0.4,
+                    camera.position.z + Math.cos(totalYaw) * 18
+                );
+                camera.lookAt(lookTarget);
+
+                // Отображаем руки в перчатках, когда персонаж держится за поручень поезда!
+                fpHandsMesh.visible = Boolean(player.attachedTrain);
+                if (fpHandsMesh.visible) {
+                    const gripTremor = Math.sin(performance.now() * 0.03) * 0.008 * (0.3 + speedRatio);
+                    fpHandsMesh.position.set(0, gripTremor, 0);
+                }
+            } else {
+                // ВИД ОТ 3-ГО ЛИЦА
+                fpHandsMesh.visible = false;
+
+                const offsetX = 0;
+                const offsetY = 5.4;
+                const offsetZ = -9.2;
+
+                const cosA = Math.cos(camYawOffset);
+                const sinA = Math.sin(camYawOffset);
+                const rotX = offsetX * cosA - offsetZ * sinA;
+                const rotZ = offsetX * sinA + offsetZ * cosA;
+
+                const desiredCamPos = new THREE.Vector3(
+                    player.x * 0.72 + rotX,
+                    player.y + offsetY + speedRatio * 1.2 + camPitchOffset * 3,
+                    player.z + rotZ - speedRatio * 1.8
+                );
+
+                camera.position.lerp(desiredCamPos, Math.min(1, dt * 10));
+                camera.lookAt(player.x * 0.75, player.y + 1.65, player.z + 11);
+            }
+        }
+
+        function updateGripHUD(tr) {
+            const box = document.getElementById('grip-hud');
+            box.classList.remove('hidden');
+
+            const magnetMult = 1 + gameState.upgrades.magnet * 0.35;
+            const speedFactor = tr.currentSpeed / tr.cfg.cruiseSpeed;
+            const rate = Math.round(tr.cfg.vivorRate * speedFactor * magnetMult);
+            const kmh = Math.round((tr.currentSpeed / tr.cfg.cruiseSpeed) * tr.cfg.displayKmh);
+
+            document.getElementById('grip-train-name').textContent = tr.cfg.name;
+            document.getElementById('grip-rate').textContent = `+${rate} ВВ/с`;
+            document.getElementById('grip-speed').textContent = `${kmh} км/ч`;
+
+            const stopInfo = document.getElementById('grip-train-stop-info');
+            if (tr.state === 'stopped') {
+                stopInfo.textContent = `СТОЯНКА (${tr.stopTimer.toFixed(1)}с)`;
+                stopInfo.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300';
+            } else if (tr.cfg.stopsAtAllStations) {
+                stopInfo.textContent = 'Со всеми остановками';
+                stopInfo.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300';
+            } else if (tr.cfg.stopsAtMajorHubs) {
+                stopInfo.textContent = 'Только крупные хабы';
+                stopInfo.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300';
+            } else {
+                stopInfo.textContent = 'Транзит без остановок';
+                stopInfo.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300';
+            }
+
+            const bar = document.getElementById('grip-stamina-bar');
+            bar.style.width = `${Math.max(0, player.stamina)}%`;
+            bar.className = player.stamina < 30
+                ? 'h-full bg-rose-500 rounded-full transition-all duration-75'
+                : 'h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full transition-all duration-75';
+        }
+
+        function updateStationBanner() {
+            const currentStation = getPlatformAt(player.x, player.z);
+            const nextStation = getNextStationAhead(player.z);
+
+            const currentIdx = Math.max(0, Math.floor(player.z / STATION_INTERVAL));
+            const currentTpl = getStationTemplateByIndex(currentIdx);
+            const nextTpl = getStationTemplateByIndex(currentIdx + 1);
+
+            const hudCurrent = document.getElementById('hud-current-station');
+            const hudNext = document.getElementById('hud-next-station');
+            const hudProgress = document.getElementById('hud-route-progress');
+
+            if (hudCurrent) hudCurrent.textContent = currentTpl.name;
+            if (hudNext) hudNext.textContent = nextTpl.name;
+            if (hudProgress) {
+                const segProgress = Math.max(0, Math.min(100, ((player.z % STATION_INTERVAL) / STATION_INTERVAL) * 100));
+                hudProgress.style.width = `${segProgress}%`;
+            }
+
+            const bannerBonus = document.getElementById('banner-bonus-mult');
+            const bannerName = document.getElementById('banner-station-name');
+            const bannerDist = document.getElementById('banner-distance');
+            const bannerStatus = document.getElementById('banner-stop-status');
+
+            if (!bannerName || !bannerDist || !bannerStatus || !bannerBonus) return;
+
+            if (currentStation) {
+                bannerName.textContent = currentStation.template.name;
+                bannerBonus.textContent = `x${currentStation.template.bonusMult.toFixed(2)} бонус`;
+                bannerDist.textContent = 'На перроне';
+                bannerStatus.textContent = 'БЕЗОПАСНАЯ ЗОНА';
+                bannerStatus.className = 'px-2 py-0.5 rounded-md font-bold text-[10px] bg-emerald-500/25 text-emerald-200';
+            } else if (nextStation) {
+                const distMeters = Math.max(0, Math.round(nextStation.zStart - player.z));
+                bannerName.textContent = nextStation.template.name;
+                bannerBonus.textContent = `x${nextStation.template.bonusMult.toFixed(2)} бонус`;
+                bannerDist.textContent = distMeters > 0 ? `Через ${distMeters} м` : 'Проезд мимо перрона';
+
+                if (nextStation.template.isMajorHub) {
+                    bannerStatus.textContent = 'КРУПНЫЙ УЗЕЛ';
+                    bannerStatus.className = 'px-2 py-0.5 rounded-md font-bold text-[10px] bg-amber-500/25 text-amber-200';
+                } else {
+                    bannerStatus.textContent = 'ОСТАНОВКА ЭЛЕКТРИЧКИ';
+                    bannerStatus.className = 'px-2 py-0.5 rounded-md font-bold text-[10px] bg-sky-500/25 text-sky-200';
+                }
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-total-vivors').textContent = gameState.vivors.toLocaleString('ru-RU');
+            document.getElementById('hud-run-vivors').textContent = `+${Math.floor(player.runVivors)}`;
+
+            const shieldBadge = document.getElementById('hud-shield-badge');
+            if (gameState.upgrades.helmet > 0) {
+                shieldBadge.classList.remove('hidden');
+                shieldBadge.classList.add('flex');
+            } else {
+                shieldBadge.classList.add('hidden');
+                shieldBadge.classList.remove('flex');
+            }
+
+            const canBuyAny = UPGRADES_CONFIG.some(cfg => {
+                const lvl = gameState.upgrades[cfg.id] || 0;
+                return lvl < cfg.maxLevel && gameState.vivors >= getUpgradeCost(cfg);
+            });
+            const dot = document.getElementById('shop-badge-dot');
+            if (canBuyAny) dot.classList.remove('hidden');
+            else dot.classList.add('hidden');
+        }
+
+        function updateActionButtonState() {
+            const btn = document.getElementById('btn-action');
+            const icon = document.getElementById('action-btn-icon');
+            const text = document.getElementById('action-btn-text');
+
+            if (player.attachedTrain) {
+                btn.className = 'btn-arcade px-5 py-3.5 sm:px-8 sm:py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-sm sm:text-base tracking-wider uppercase shadow-lg shadow-rose-500/30 flex items-center gap-2';
+                icon.textContent = '🪂';
+                text.textContent = 'СПРЫГНУТЬ!';
+            } else if (findHookableTrain()) {
+                btn.className = 'btn-arcade px-5 py-3.5 sm:px-8 sm:py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-500 text-slate-950 font-black text-sm sm:text-base tracking-wider uppercase shadow-lg shadow-cyan-400/40 animate-pulse flex items-center gap-2';
+                icon.textContent = '🪝';
+                text.textContent = 'ЗАЦЕПИТЬСЯ!';
+            } else {
+                btn.className = 'btn-arcade px-5 py-3.5 sm:px-8 sm:py-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-300 font-black text-sm sm:text-base tracking-wider uppercase flex items-center gap-2';
+                icon.textContent = '🪝';
+                text.textContent = 'ЗАЦЕПИТЬСЯ';
+            }
+        }
+
+        function renderShop() {
+            document.getElementById('shop-balance').textContent = gameState.vivors.toLocaleString('ru-RU');
+            const list = document.getElementById('shop-items-list');
+            list.innerHTML = '';
+
+            UPGRADES_CONFIG.forEach(cfg => {
+                const lvl = gameState.upgrades[cfg.id] || 0;
+                const isMax = lvl >= cfg.maxLevel;
+                const cost = getUpgradeCost(cfg);
+                const canAfford = !isMax && gameState.vivors >= cost;
+
+                const card = document.createElement('div');
+                card.className = 'bg-slate-800/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between gap-3';
+
+                const lvlBadge = cfg.isConsumableShield
+                    ? (lvl > 0 ? '<span class="text-xs font-bold text-indigo-300 bg-indigo-500/20 px-2 py-0.5 rounded-lg">Надет</span>' : '<span class="text-xs text-slate-400">Нет</span>')
+                    : `<span class="text-xs font-mono-tech font-bold text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded-lg">Ур. ${lvl}/${cfg.maxLevel}</span>`;
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">${cfg.icon}</span>
+                                <h4 class="font-extrabold text-sm sm:text-base text-white">${cfg.name}</h4>
+                            </div>
+                            ${lvlBadge}
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed">${cfg.desc}</p>
+                    </div>
+                    <button
+                        data-upgrade-id="${cfg.id}"
+                        ${!canAfford ? 'disabled' : ''}
+                        class="buy-upgrade-btn btn-arcade w-full py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 ${
+                            isMax
+                                ? 'bg-slate-700/50 text-emerald-400 cursor-default'
+                                : canAfford
+                                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950'
+                                    : 'bg-slate-700/40 text-slate-500 cursor-not-allowed'
+                        }"
+                    >
+                        ${
+                            isMax
+                                ? (cfg.isConsumableShield ? '✅ ШЛЕМ НАДЕТ' : '✅ МАКСИМУМ')
+                                : `<span>КУПИТЬ ЗА</span> <span class="font-mono-tech font-black">${cost}</span> <span>ВВ</span>`
+                        }
+                    </button>
+                `;
+                list.appendChild(card);
+            });
+
+            document.querySelectorAll('.buy-upgrade-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const id = btn.getAttribute('data-upgrade-id');
+                    const cfg = UPGRADES_CONFIG.find(c => c.id === id);
+                    if (!cfg) return;
+                    const lvl = gameState.upgrades[cfg.id] || 0;
+                    const cost = getUpgradeCost(cfg);
+
+                    if (lvl < cfg.maxLevel && gameState.vivors >= cost) {
+                        gameState.vivors -= cost;
+                        gameState.upgrades[cfg.id] = lvl + 1;
+                        saveProgress();
+                        sfx.playUpgrade();
+                        renderShop();
+                        showToast(`✨ Куплено: «${cfg.name}»!`, 'success');
+                    }
+                });
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 9. СОБЫТИЯ УПРАВЛЕНИЯ И РЕСАЙЗА
+         * ============================================================================
+         */
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        window.addEventListener('keydown', e => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+                keys.up = true;
+                keys.down = false;
+            }
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                keys.down = true;
+                keys.up = false;
+            }
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys.left = true;
+                keys.right = false;
+            }
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys.right = true;
+                keys.left = false;
+            }
+
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!e.repeat) toggleHookAction();
+            }
+            if (e.code === 'KeyR' || e.code === 'KeyQ') {
+                isLookingBack = true;
+            }
+            if (e.code === 'Escape' && isShopOpen) {
+                isShopOpen = false;
+                document.getElementById('shop-modal').classList.add('hidden');
+            }
+        });
+
+        window.addEventListener('keyup', e => {
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'KeyR' || e.code === 'KeyQ') isLookingBack = false;
+        });
+
+        const lookBackBtn = document.getElementById('btn-look-back');
+        if (lookBackBtn) {
+            lookBackBtn.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                isLookingBack = true;
+            });
+            lookBackBtn.addEventListener('pointerup', () => { isLookingBack = false; });
+            lookBackBtn.addEventListener('pointerleave', () => { isLookingBack = false; });
+            lookBackBtn.addEventListener('pointercancel', () => { isLookingBack = false; });
+        }
+
+        // Поворот камеры перетаскиванием по 3D-сцене (полный разворот на 360 градусов)
+        canvas.addEventListener('pointerdown', e => {
+            isDraggingCam = true;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+        });
+        window.addEventListener('pointermove', e => {
+            if (!isDraggingCam) return;
+            const dx = e.clientX - lastPointerX;
+            const dy = e.clientY - lastPointerY;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+            camYawOffset -= dx * 0.0065;
+            camPitchOffset = Math.max(-0.65, Math.min(0.65, camPitchOffset - dy * 0.0045));
+        });
+        window.addEventListener('pointerup', () => {
+            isDraggingCam = false;
+        });
+
+        // Мобильная крестовина
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const dir = btn.getAttribute('data-dir');
+            btn.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                keys[dir] = true;
+            });
+            btn.addEventListener('pointerup', () => (keys[dir] = false));
+            btn.addEventListener('pointerleave', () => (keys[dir] = false));
+            btn.addEventListener('pointercancel', () => (keys[dir] = false));
+        });
+
+        document.getElementById('btn-action').addEventListener('click', toggleHookAction);
+
+        document.getElementById('btn-start-game').addEventListener('click', () => {
+            sfx.init();
+            document.getElementById('start-overlay').classList.add('hidden');
+            isGameStarted = true;
+            resetToCurrentStation();
+            showToast('Выходи на пути, цепляйся за поезд и доезжай до следующей станции!', 'info');
+        });
+
+        document.getElementById('btn-camera-angle').addEventListener('click', () => {
+            toggleCameraPerspective();
+        });
+
+        function toggleCameraPerspective() {
+            perspectiveMode = perspectiveMode === 'third' ? 'first' : 'third';
+            camYawOffset = 0;
+            camPitchOffset = 0;
+            const label = perspectiveMode === 'first' ? '1-е лицо' : '3-е лицо';
+            document.getElementById('camera-mode-label').textContent = label;
+            showToast(`👁 Режим камеры: ${label}`, 'info');
+        }
+
+        window.addEventListener('keydown', e => {
+            if ((e.code === 'KeyV' || e.code === 'KeyC') && !e.repeat) {
+                toggleCameraPerspective();
+            }
+        });
+
+        document.getElementById('btn-sound').addEventListener('click', () => {
+            sfx.enabled = !sfx.enabled;
+            document.getElementById('sound-icon').textContent = sfx.enabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('btn-open-shop').addEventListener('click', () => {
+            isShopOpen = true;
+            renderShop();
+            document.getElementById('shop-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('btn-close-shop').addEventListener('click', () => {
+            isShopOpen = false;
+            document.getElementById('shop-modal').classList.add('hidden');
+        });
+
+        document.getElementById('btn-reset-save').addEventListener('click', () => {
+            gameState = { vivors: 0, upgrades: { gloves: 0, sneakers: 0, magnet: 0, helmet: 0 } };
+            saveProgress();
+            renderShop();
+            showToast('Прогресс сброшен', 'warn');
+        });
+
+        /**
+         * ============================================================================
+         * 10. ГЛАВНЫЙ ЦИКЛ 3D-РЕНДЕРА
+         * ============================================================================
+         */
+        let lastTime = 0;
+
+        function animate(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            renderer.render(scene, camera);
+
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+            loadProgress();
+            ensureStationsAroundZ(0);
+            resetToCurrentStation();
+            updateHUD();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
